@@ -1,0 +1,106 @@
+{
+  "title": "Fruit Breeze",
+  "language": [
+    "en"
+  ],
+  "hook": "Graceful fruit slicing in gardens",
+  "game_overview": "Slice sun-ripened fruit drifting across a tranquil watercolor Japanese countryside garden, chaining graceful combos while avoiding smoky ember bombs.",
+  "artstyle": "watercolor",
+  "genre": "arcade",
+  "winning_condition": "Set new personal best high scores in Classic mode by chaining multi-fruit combos, Perfect center slices, and Golden Fruit, or play endlessly in Zen Mode.",
+  "losing_condition": "In Classic mode, the game ends immediately upon slicing an Ember Bomb or when 3 unsliced fruits drop past the bottom garden boundary.",
+  "player_mode": "single_player",
+  "supported_orientations": [
+    "landscape",
+    "portrait"
+  ],
+  "input_methods": [
+    "touch",
+    "mouse",
+    "keyboard"
+  ],
+  "score_options": {
+    "score_type": "points",
+    "score_order": "higher_is_better"
+  },
+  "low_end_device_support": true,
+  "mobile_playable": true,
+  "tv_playable": false,
+  "content_descriptors": [],
+  "controls": [
+    {
+      "input": "Mouse Drag / Touch Swipe",
+      "action": "Sweep the breeze blade across airborne fruits to split them along your exact slice angle and velocity."
+    },
+    {
+      "input": "Pause Button / P / Escape",
+      "action": "Toggle the storybook pause overlay and adjust audio or vibration settings."
+    },
+    {
+      "input": "Virtual Touch Controls",
+      "action": "Responsive touch-drag canvas slicing paired with mobile-safe Pause, Mode Select, and Settings buttons."
+    }
+  ],
+  "sections": [
+    {
+      "title": "Design Pillars",
+      "content": "1. Painterly Tranquility: Warm sunlit watercolor Japanese countryside garden with swaying grass, drifting petals, and gentle storybook cream UI. 2. Tactile Slice Physics: Every cut feels physical, directional, and responsive with split halves, juice droplets, and velocity-reactive blade ribbons. 3. Contrast & Drama: Peaceful ambient pacing punctuated by exhilarating combo gusts, golden sparkles, and cinematic bomb slow-motion.",
+      "summary": "Core creative pillars blending serenity with tactile arcade precision."
+    },
+    {
+      "title": "Core Loop",
+      "content": "Select Classic or Zen Mode on the animated garden Main Menu -> Fruits launch in graceful parabolic arcs from the bottom and side margins -> Sweep mouse or finger to slice fruits before they fall -> Chain multiple fruits in one swipe for Combo multipliers and hit dead-center for Perfect Slice bonuses -> Every 200 points, the garden backdrop, ambient foliage, and slicing particle effects evolve through four seasonal atmospheres -> Avoid smoky Ember Bombs and missed fruits in Classic mode -> When getting out in Classic mode (either from an Ember Bomb or 3 dropped fruits), optionally watch a rewarded ad via the modular Playgama SDK bridge (with local fallback preview) to regain lives and continue your run with your score intact, or restart / return to Main Menu.",
+      "summary": "Endless arcade waves, seasonal 200-point transitions, and universal Classic ad-revive loop."
+    },
+    {
+      "title": "Core Mechanics",
+      "content": "1. Accurate Swept-Segment Collision: Track pointer history between frames using line-segment-to-circle intersection so fast swipes never tunnel past fruit. 2. Directional Splitting: Compute slice angle and blade speed to split each fruit sprite into two rotating, offset halves with inherited momentum plus perpendicular separation impulse. 3. Eight Fruit Varieties: Watermelon, Orange, Apple, Mango, Pineapple, Strawberry, Peach, and Dragon Fruit, each with distinct silhouettes, juice colors, and slice pitch variations. 4. Combo System: Slicing 3+ fruits in a single continuous swipe awards escalating multiplier points, floating calligraphy popups, wind gusts, and melodic chimes. 5. Perfect Slice: Cutting within the inner 25% core radius triggers a crisp chime, sparkle burst, and +5 bonus points. 6. Golden Fruit: Rare shimmering Golden Fruit grants +25 points, warm golden radiance, and celebratory particles. 7. 200-Point Seasonal Evolution: Every 200 points smoothly crossfades the watercolor garden backdrop (Sunlit Morning, Golden Sunset, Lantern Twilight, Moonlit Bamboo) and transforms slicing particles and blade shimmer. 8. Modular Rewarded Ad Regain (Playgama Bridge Ready): Getting out in Classic mode (by bomb or 3 missed fruits) offers a rewarded ad continue through an isolated Playgama SDK bridge module (falling back cleanly to a 5-second local preview when standalone) that restores lives and grants a brief grace window. 9. Zen Mode: No bombs, no missed-fruit penalties, gentler arcs, and serene ambient audio.",
+      "summary": "Slicing physics, 8 fruits, Golden Fruit, Combos, Perfect Slices, 200-pt Evolution, Modular Ad Revive, and Zen Mode."
+    },
+    {
+      "title": "Movement & Scrolling Alignment",
+      "content": "Scrolling Axis: Static framed garden viewport (no camera scrolling) with gentle multi-layer parallax driven by breeze and subtle camera impulse. Asset Orientation: Side-profile / slightly oblique 2D hand-painted items rotating naturally in flight. Movement Physics: Gravity-driven ballistic arcs launching upward from lower and lateral off-screen margins, with launch velocities clamped to keep peak arcs comfortably inside the playable safe zone. Camera Behavior: Centered stage with micro camera-impulse on slices and brief controlled shake on bomb hits.",
+      "summary": "Fixed full-viewport garden stage with multi-directional parabolic arcs."
+    },
+    {
+      "title": "Visual Hierarchy & Layering",
+      "content": "Layer Separation: Distant pastel mountains, hand-drawn clouds, wooden garden gate, and dappled sunlit foliage cycle through four soft watercolor atmospheres every 200 points (Sunlit Morning, Golden Sunset, Lantern Twilight, Moonlit Bamboo) with zero collision. Playfield Layer: Fruits feature rich saturated painterly colors, subtle sunlit rim highlights, and dynamic squash-and-stretch. Obstacle Affordance: Ember Bombs have dark charcoal iron bodies, crackling red/orange fuse sparks, and a pulsing crimson warning ring so they are unmistakable at a glance. Dynamic Garden: Drifting leaves, petals, fireflies, swaying meadow flowers, wind speedups on combos, and evolving slicing particle styles per 200-point tier. Full Canvas Utilization: Playfield spans 100% of the canvas width and height; HUD sits cleanly in top margins with warm cream translucent badges.",
+      "summary": "Dynamic 200-point seasonal watercolor backdrops vs crisp vibrant fruits and clear ember hazards."
+    },
+    {
+      "title": "Characters & Enemies",
+      "content": "Player Tool: Tapered watercolor-ink Breeze Blade trail with shimmering wind motes. Collectibles: Watermelon, Orange, Apple, Mango, Pineapple, Strawberry, Peach, Dragon Fruit, and rare radiant Golden Fruit. Hazard: Dark iron Ember Bomb with burning red fuse and hazard glow.",
+      "summary": "Breeze Blade ribbon, 8 collectible fruits, Golden Fruit, and Ember Bomb hazard."
+    },
+    {
+      "title": "Fairness Tools",
+      "content": "Bombs never spawn overlapping a fruit's exact center at launch, give clear visual and fuse-spark audio cues, and scale gradually in Classic mode as score climbs. Fruits never spawn directly off-screen horizontally where reaction time is impossible. Zen Mode offers a completely hazard-free sanctuary.",
+      "summary": "Readable trajectories, safe spawn spacing, and Zen sanctuary mode."
+    },
+    {
+      "title": "Juice & Game Feel",
+      "content": "Anticipation Juice: Gentle breeze whoosh on wave launch and subtle squash-and-stretch along velocity vector as fruit rises. State Change Juice: Tapered curved blade ribbon, wind gusts accelerating drifting leaves and swaying flowers during combos, and warm golden light bloom on Golden Fruit. Impact Juice: Directional fruit halves separation, pooled juice droplets and mist bursts, floating score & Perfect Slice badges, subtle camera kick, procedural Web Audio wind/birds/chimes/juicy slices, and Navigator.vibrate haptics (light slice, medium combo, special golden, strong short bomb). Bomb Cinematic: Instant action freeze/slow-motion (0.35s), sharp controlled camera shake, expanding smoke and ember shockwave rings, brief warm flash, deep resonant boom, and smooth fade into Game Over.",
+      "summary": "Multi-sensory slice feedback, dynamic garden reactions, and bomb cinematics."
+    },
+    {
+      "title": "Social Mechanics & Audience",
+      "content": "Designed for players seeking relaxing yet skill-rewarding sessions. Persists Classic and Zen best scores locally via localStorage and provides a Web Share / clipboard summary button on the Game Over card.",
+      "summary": "Accessible cozy-arcade appeal with local high-score persistence and sharing."
+    },
+    {
+      "title": "Accessibility",
+      "content": "Settings panel includes toggles for Vibration/Haptics, Sound Effects, Ambient Music/Garden Nature audio, and Graphics Quality (Auto, High, Smooth) for optimal mobile battery and frame rate, plus colorblind-safe distinct bomb silhouettes with warning rings and a stress-free Zen Mode.",
+      "summary": "Customizable haptics, audio, graphics performance quality, and low-pressure Zen Mode."
+    },
+    {
+      "title": "Structural Integrity",
+      "content": "Main Menu features animated garden layers, floating fruit, FRUIT BREEZE calligraphy title, Classic/Zen mode selector, large rounded PLAY button, Settings button, and Best Score badge. Gameplay HUD shows top-left Score, center Combo indicator, top-right 3 blossom lives (or Infinity/Timer in Zen), and minimal Pause icon. Game Over displays soft vignette backdrop, Final Score, Best Score, slices/max-combo summary, Restart, Main Menu, and Share buttons.",
+      "summary": "Storybook cream/pastel UI flow across Menu, HUD, Pause, Settings, and Game Over."
+    },
+    {
+      "title": "Virtual Touch Controls Implementation",
+      "content": "Conditionally render mobile-adapted floating action buttons (Pause, Sound Mute) using useIsMobile() from utils/helper.tsx alongside full-canvas pointer/touch-drag slicing. All interactive overlay <button> elements must include touch-none, pointer-events-auto (placed strictly on buttons, never on full-screen flex wrappers so canvas swipes stay unobstructed), and bind onPointerLeave and onPointerCancel alongside onPointerUp to prevent stuck states.",
+      "summary": "Mobile-safe touch slicing and responsive UI button wiring."
+    }
+  ]
+}

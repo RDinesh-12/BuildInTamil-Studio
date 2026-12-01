@@ -1,0 +1,83 @@
+{
+  "schema": [
+    {
+      "name": "startingLives",
+      "type": "number",
+      "label": "Starting Lives (Classic)",
+      "default": 3,
+      "min": 1,
+      "max": 5,
+      "step": 1
+    },
+    {
+      "name": "gravity",
+      "type": "number",
+      "label": "Gravity (px/s^2)",
+      "default": 980,
+      "min": 600,
+      "max": 1400,
+      "step": 50
+    },
+    {
+      "name": "spawnIntervalSec",
+      "type": "number",
+      "label": "Base Wave Interval (s)",
+      "default": 1.8,
+      "min": 0.9,
+      "max": 3.0,
+      "step": 0.1
+    },
+    {
+      "name": "bombChanceBase",
+      "type": "number",
+      "label": "Base Ember Bomb Chance",
+      "default": 0.14,
+      "min": 0.04,
+      "max": 0.35,
+      "step": 0.02
+    },
+    {
+      "name": "perfectSliceBonus",
+      "type": "number",
+      "label": "Perfect Slice Bonus",
+      "default": 5,
+      "min": 1,
+      "max": 15,
+      "step": 1
+    },
+    {
+      "name": "goldenFruitBonus",
+      "type": "number",
+      "label": "Golden Fruit Points",
+      "default": 25,
+      "min": 10,
+      "max": 50,
+      "step": 5
+    },
+    {
+      "name": "enableHaptics",
+      "type": "boolean",
+      "label": "Enable Haptics",
+      "default": true
+    },
+    {
+      "name": "defaultMusicVolume",
+      "type": "number",
+      "label": "Default Music Volume",
+      "default": 0.25,
+      "min": 0,
+      "max": 1,
+      "step": 0.05
+    }
+  ],
+  "values": {
+    "startingLives": 3,
+    "gravity": 980,
+    "spawnIntervalSec": 1.8,
+    "bombChanceBase": 0.14,
+    "perfectSliceBonus": 5,
+    "goldenFruitBonus": 25,
+    "enableHaptics": true,
+    "defaultMusicVolume": 0.25
+  }
+}
