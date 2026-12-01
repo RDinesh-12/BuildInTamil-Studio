@@ -1,0 +1,119 @@
+{
+  "title": "Hue Studio",
+  "language": [
+    "en"
+  ],
+  "hook": "Color vibrant worlds with precision",
+  "game_overview": "A tactile coloring and free-draw game featuring comic-style themed catalogs, an open Free Canvas sketchpad, custom photo line-art import, interactive color wheels, and live accuracy scoring.",
+  "artstyle": "cozy-wholesome",
+  "genre": "puzzle",
+  "winning_condition": "Fill and color all target regions of a canvas unit to achieve at least a 75% matching score and record your rank on the leaderboard.",
+  "losing_condition": "Submitting a canvas with under 50% completion or low color fidelity results in an 'Incomplete Draft' rating, prompting the player to refine their strokes.",
+  "player_mode": "single_player",
+  "supported_orientations": [
+    "landscape",
+    "portrait",
+    "any"
+  ],
+  "input_methods": [
+    "touch",
+    "mouse",
+    "keyboard"
+  ],
+  "score_options": {
+    "score_type": "points",
+    "score_order": "higher_is_better"
+  },
+  "low_end_device_support": true,
+  "mobile_playable": true,
+  "tv_playable": false,
+  "content_descriptors": [],
+  "controls": [
+    {
+      "input": "Left Mouse Click / Touch Drag",
+      "action": "Apply selected color with Brush, Flood Fill, or Eraser onto the coloring canvas."
+    },
+    {
+      "input": "Mouse Wheel / Pinch / Zoom Buttons",
+      "action": "Zoom in and out of the coloring canvas for fine detail work."
+    },
+    {
+      "input": "Right-Click Drag / Two-Finger Pan / Space + Drag",
+      "action": "Pan across the zoomed coloring canvas."
+    },
+    {
+      "input": "Ctrl+Z / Ctrl+Y (or Undo/Redo Touch Buttons)",
+      "action": "Undo or redo the most recent brush stroke or flood-fill action."
+    },
+    {
+      "input": "I Key / Eyedropper Tool",
+      "action": "Sample an existing color directly from the canvas or reference preview."
+    },
+    {
+      "input": "Mobile Quick-Action Touch Toolbar",
+      "action": "Tap virtual touch buttons for Undo, Redo, Zoom In/Out, Pan Lock, and Tool Switching on mobile screens."
+    }
+  ],
+  "sections": [
+    {
+      "title": "Design Pillars",
+      "content": "1. Tactile Precision: Smooth brush strokes, instant flood-fill, and optional Stay-in-Lines region locking make coloring effortless on mouse and touch. 2. Expressive Freedom & Mastery: Players can pick from an interactive HSL color wheel, enter exact Hex codes, follow reference color cues to maximize their Matching Score, or sketch freely on an open blank canvas. 3. Limitless Canvas: Beyond 18 curated comic-book Animal, Scene, and Environment sheets, players can paint on Free Canvas blank sheets or import any personal photo as playable line art.",
+      "summary": "Core creative and mechanical principles guiding Hue Studio."
+    },
+    {
+      "title": "Core Loop",
+      "content": "1. Browse Catalog: Choose from 18 comic-style units across Animals, Scenes, and Environments, start a blank Free Canvas (Landscape, Portrait, or Square), or upload a custom image via the Photo-to-Canvas Importer. 2. Color & Create: Use Brush, Bucket Fill, Marker, Ink Pen, Eraser, Eyedropper, Mirror/Mandala Symmetry, Color Wheel, and Hex input while tracking live completion and matching percentages. 3. Evaluate & Save: Submit catalog pieces for a detailed Matching Score (0-100% accuracy + star rating + points), or save Free Canvas artworks directly to My Gallery and export PNGs. 4. Compete & Share: Record high scores per unit onto the persistent local Leaderboard and export colored or transparent line-art PNGs.",
+      "summary": "Select a unit, Free Canvas, or photo import, paint with precision tools, and save or score high on the leaderboard."
+    },
+    {
+      "title": "Core Mechanics",
+      "content": "1. Section-by-Section Comic Catalog: 18 multi-region comic-book illustrations with clean foreground occlusion organized into Animals (Reef Turtle & Dolphin, Honey Pot Bear, Bamboo Panda, Highland Flower Calf, Jungle Monkey, Mushroom Meadow Bunny), Scenes (Lakeside Campfire, Cozy Bakery, Lantern Festival, Lighthouse Cove, Backyard Garden Beds, Treehouse Hideout), and Environments (Wildflower River Sunset, Alpine Pine Peaks, Coral Reef Sanctuary, Crystal Cavern, Arctic Iceberg Bears, Enchanted Mushroom Glade). 2. Free Canvas Studio: Blank Landscape (4:3), Portrait (3:4), and Square (1:1) sheets with optional Pure White, Faint Sketch Grid, or Dotted Journal paper guides, Ink Pen drawing, Horizontal/4-way Mandala Symmetry, and persistent Gallery saves. 3. Custom Image Importer: Real-time Sobel edge-detection and Realistic Sketch line filters convert uploaded PNG/JPG/WebP images into flood-fillable coloring sheets. 4. Color Tool Suite: Flood Fill Bucket, Brush, Marker, Ink Pen, Eraser, Eyedropper, Brush Size & Opacity sliders, and Stay Inside Lines region lock. 5. Interactive Color Wheel & Hex Input: 2D HSL radial color wheel, #RRGGBB Hex input, recent colors history, and unit palette swatches. 6. Per-Unit Matching Score Engine & Leaderboard: Live coverage and color-accuracy scoring (0-100%), How to Play guide, and filterable local Leaderboard.",
+      "summary": "18 comic-art catalog units, Free Canvas studio, photo-to-line-art importer, and matching score algorithm."
+    },
+    {
+      "title": "Movement & Scrolling Alignment",
+      "content": "Scrolling Axis: Multi-Directional canvas pan & zoom inside a responsive studio viewport; catalog and leaderboard drawers scroll vertically. Asset Orientation Baseline: All coloring templates and studio props are oriented upright in clean front/side-profile 2D illustration alignment. Player Controls & Action Mappings: Pointer down/move/up maps to 'paint_stroke', 'flood_fill', or 'pan_canvas'; wheel/pinch maps to 'zoom_canvas'; keyboard shortcuts B (Brush), G (Bucket), E (Eraser), I (Eyedropper), Z/Y (Undo/Redo). Movement Physics Dynamics: Smooth damped camera pan and interpolated zoom (0.5x to 4.0x) clamped to canvas bounds with a one-tap Reset View button. Camera Behavior: Centered fit-to-screen default with free pan/zoom inspection.",
+      "summary": "Static studio viewport with smooth canvas zoom and pan navigation."
+    },
+    {
+      "title": "Visual Hierarchy & Layering",
+      "content": "Layer Separation: The outer studio shell uses a calm, low-distraction warm slate/cream glassmorphic backdrop so the bright white drawing paper and vibrant paint layers pop with maximum contrast. Playfield Layering: Base paper texture & optional grid guide -> Paint Canvas Layer -> Crisp Comic Ink Line-Art Overlay (rendered with painter's-order white occlusion so background lines never cut through foreground characters) -> Hover Highlight & Brush Cursor Ring. HUD Overlay Integration: Collapsible/responsive sidebars and top status bar frame the central canvas without obscuring the artwork. Full Canvas Utilization: The interactive drawing workspace occupies the full primary viewport area, scaling dynamically to any desktop or mobile screen.",
+      "summary": "Crisp separation between warm studio UI, paper canvas, and comic ink linework."
+    },
+    {
+      "title": "Characters & Enemies",
+      "content": "No enemies; the studio features 'Pip', a cozy brush-and-palette mascot guide in the How to Play & celebration screens, alongside expressive comic-book Animal, Scene, and Environment illustrations.",
+      "summary": "Cheerful studio mascot and expressive comic coloring subjects."
+    },
+    {
+      "title": "Fairness Tools",
+      "content": "1. Reference Peek Overlay: Toggleable mini-preview showing target reference colors. 2. Stay-Inside-Lines Mode: Optional region-lock mask confining brush strokes to the clicked region. 3. 25-Step Undo/Redo History: Instant mistake recovery. 4. Find Uncolored Pulse: Highlights remaining uncolored regions so players never miss a tiny detail.",
+      "summary": "Player-friendly assists for stress-free precision coloring."
+    },
+    {
+      "title": "Juice & Game Feel",
+      "content": "Anticipation/Input Juice: Animated brush cursor ring matching exact brush size and active hex color, subtle button scale-bounce on tool selection, and tactile ripple on color wheel selection. State Change Juice: Smooth flood-fill feedback, region-completion sparkle bursts, soft paper-brush audio synthesis via Web Audio API, and live animated Matching Score progress bar. Impact/Resolution Juice: Confetti particle burst, celebratory chime chord, and animated star rating pop-in upon completing a canvas unit.",
+      "summary": "Satisfying tactile feedback across input, painting, and score milestones."
+    },
+    {
+      "title": "Social Mechanics & Audience",
+      "content": "Designed for casual artists, puzzle fans, and creative players of all ages. Single-player local Leaderboard tracks personal best Matching Score, Star Rank, and Completion Time per unit.",
+      "summary": "Broad cozy-creative audience with personal-best leaderboard progression."
+    },
+    {
+      "title": "Accessibility",
+      "content": "Includes direct Hex code input, hover color-name tooltips, optional 'Show Region Hints' mode that highlights matching target swatches when hovering a region, keyboard shortcuts, scalable UI controls, and zero timed fail pressure.",
+      "summary": "Inclusive color tools and readable responsive UI."
+    },
+    {
+      "title": "Structural Integrity",
+      "content": "Landing Catalog Hub (All, Animals, Scenes, Environments, Free Canvas, Custom Import, Leaderboard, How to Play) -> Interactive Coloring / Free-Draw Studio Canvas -> Evaluation & Celebration Modal / Free Canvas Gallery Save. All unit progress, Free Canvas drawings, custom imported canvases, and leaderboard scores persist automatically in localStorage.",
+      "summary": "Cohesive multi-screen flow with persistent local progression."
+    },
+    {
+      "title": "Virtual Touch Controls Implementation",
+      "content": "Conditionally render absolutely positioned mobile quick-action touch buttons (Undo, Redo, Zoom In, Zoom Out, Reset View, Pan/Paint mode toggle) ONLY when mobile is detected using useIsMobile() from utils/helper.tsx. Wire up onPointerLeave and onPointerCancel alongside onPointerUp on every virtual touch button to prevent stuck inputs. Apply the touch-none CSS class directly to each virtual <button> element to prevent page scrolling, and apply pointer-events-auto STRICTLY to the <button> elements (never on their parent full-width containers) so canvas painting clicks are never blocked.",
+      "summary": "Mandatory mobile-only touch toolbar implementation."
+    }
+  ]
+}

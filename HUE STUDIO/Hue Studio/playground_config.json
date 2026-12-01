@@ -1,0 +1,80 @@
+{
+  "schema": [
+    {
+      "name": "passThreshold",
+      "type": "number",
+      "label": "Passing Accuracy (%)",
+      "default": 75,
+      "min": 50,
+      "max": 95,
+      "step": 5
+    },
+    {
+      "name": "incompleteThreshold",
+      "type": "number",
+      "label": "Min Completion (%)",
+      "default": 50,
+      "min": 20,
+      "max": 70,
+      "step": 5
+    },
+    {
+      "name": "defaultBrushSize",
+      "type": "number",
+      "label": "Default Brush Size",
+      "default": 18,
+      "min": 4,
+      "max": 60,
+      "step": 2
+    },
+    {
+      "name": "floodFillTolerance",
+      "type": "number",
+      "label": "Bucket Tolerance",
+      "default": 32,
+      "min": 8,
+      "max": 80,
+      "step": 4
+    },
+    {
+      "name": "stayInsideLinesDefault",
+      "type": "boolean",
+      "label": "Stay Inside Lines Default",
+      "default": true
+    },
+    {
+      "name": "showRegionHintsDefault",
+      "type": "boolean",
+      "label": "Show Region Hints Default",
+      "default": true
+    },
+    {
+      "name": "defaultMusicVolume",
+      "type": "number",
+      "label": "Default Music Volume",
+      "default": 0.2,
+      "min": 0,
+      "max": 1,
+      "step": 0.05
+    },
+    {
+      "name": "defaultSfxVolume",
+      "type": "number",
+      "label": "Default SFX Volume",
+      "default": 0.6,
+      "min": 0,
+      "max": 1,
+      "step": 0.05
+    }
+  ],
+  "values": {
+    "passThreshold": 75,
+    "incompleteThreshold": 50,
+    "defaultBrushSize": 18,
+    "floodFillTolerance": 32,
+    "stayInsideLinesDefault": true,
+    "showRegionHintsDefault": true,
+    "defaultMusicVolume": 0.2,
+    "defaultSfxVolume": 0.6
+  }
+}

@@ -1,0 +1,58 @@
+[
+  {
+    "id": "pip_mascot",
+    "name": "Pip the Studio Mascot",
+    "art_style": "cozy-wholesome",
+    "category": null,
+    "media_type": "image_other",
+    "description": "Pip the Studio Mascot",
+    "aspect_ratio": "1:1",
+    "usage": "Displayed in the How to Play guide, Catalog welcome header, and Score Evaluation celebration modal.",
+    "chroma_key": true,
+    "prompt": "A plump, squat, cheerful wooden paintbrush character with a rounded teal handle, glossy brass band, soft cream bristles tipped with bright coral paint, expressive friendly eyes and warm smile, centered with generous empty margin around it, cozy-wholesome 2D illustration, side-profile view.",
+    "actions": null,
+    "resolution": "1K"
+  },
+  {
+    "id": "bgm_studio",
+    "name": "Cozy Studio Theme",
+    "art_style": "cozy-wholesome",
+    "category": null,
+    "media_type": "music",
+    "description": "Cozy Studio Theme",
+    "aspect_ratio": null,
+    "usage": "Ambient background music loop during catalog browsing and coloring sessions.",
+    "chroma_key": false,
+    "prompt": "80 BPM, relaxing cozy-wholesome instrumental loop, warm acoustic guitar fingerpicking, soft felt piano chords, gentle marimba melody, uplifting C major key, calm creative flow atmosphere, seamless circular loop",
+    "actions": null,
+    "resolution": null
+  },
+  {
+    "id": "studio_backdrop",
+    "name": "Sunlit Art Studio Backdrop",
+    "art_style": "cozy-wholesome",
+    "category": null,
+    "media_type": "image_background",
+    "description": "Sunlit Art Studio Backdrop",
+    "aspect_ratio": "16:9",
+    "usage": "Subtle decorative backdrop behind the Hue Studio catalog hub and coloring workspace.",
+    "chroma_key": false,
+    "prompt": "Softly lit, desaturated cozy art studio interior backdrop, warm pastel cream and muted sage-slate tones, gentle sunlit window glow, subtle watercolor paper grain texture, clean low-contrast uncluttered composition, side-profile view.",
+    "actions": null,
+    "resolution": "1K"
+  },
+  {
+    "id": "trophy_crest",
+    "name": "Master Palette Trophy",
+    "art_style": "cozy-wholesome",
+    "category": null,
+    "media_type": "image_other",
+    "description": "Master Palette Trophy",
+    "aspect_ratio": "1:1",
+    "usage": "Emblem icon displayed in the Leaderboard section and high-accuracy score celebration.",
+    "chroma_key": true,
+    "prompt": "A symmetrical, sturdy golden trophy shaped like a rounded artist palette atop a short cylindrical pedestal, decorated with three vibrant coral, sky-blue, and emerald paint gems, centered with generous empty margin around it, cozy-wholesome 2D illustration, side-profile view.",
+    "actions": null,
+    "resolution": "1K"
+  }
+]

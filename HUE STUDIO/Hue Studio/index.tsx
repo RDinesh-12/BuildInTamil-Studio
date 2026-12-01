@@ -1,0 +1,25 @@
+import '@fontsource/fredoka/500.css';
+import '@fontsource/fredoka/600.css';
+import '@fontsource/fredoka/700.css';
+import '@fontsource/nunito/500.css';
+import '@fontsource/nunito/600.css';
+import '@fontsource/nunito/700.css';
+import '@fontsource/nunito/800.css';
+import './index.css';
+
+import {createRoot} from 'react-dom/client';
+import App from './App';
+
+const root = createRoot(document.getElementById('root')!);
+
+root.render(
+  <div
+    style={{
+      position: 'relative',
+      width: '100vw',
+      height: '100vh',
+      overflow: 'hidden',
+    }}>
+    <App />
+  </div>,
+);
