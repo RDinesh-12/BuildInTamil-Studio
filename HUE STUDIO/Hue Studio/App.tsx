@@ -3,6 +3,7 @@
 import {
   Check,
   Eye,
+  Film,
   Flame,
   HelpCircle,
   Home,
@@ -19,7 +20,9 @@ import {
   X,
 } from 'lucide-react';
 import {
+  AirbrushIcon,
   BlankPageIcon,
+  BlendIcon,
   BrushIcon,
   BucketIcon,
   CatalogIcon,
@@ -55,7 +58,7 @@ import {
   drawDecorativeMotifBorder,
   drawPaperGuide,
   drawUnitVectorArtwork,
-  eraseFreeCanvasInk,
+  eraseInkLines,
   evaluateArtworkScore,
   fillRegionWithTargetColor,
   floodFillCanvas,
@@ -202,6 +205,8 @@ interface SavedFreeCanvasRecord {
 interface UndoSnapshot {
   paint: ImageData;
   lineArt?: ImageData;
+  detailArt?: ImageData;
+  hasCustomInkEdits?: boolean;
 }
 
 function loadGalleryRecords(): Record<string, SavedArtworkRecord> {
@@ -817,6 +822,11 @@ export default function App() {
   const [exportFormat, setExportFormat] = useState<ExportFormat>('png');
   const [exportScale, setExportScale] = useState<2 | 4>(2);
   const [isExportRendering, setIsExportRendering] = useState<boolean>(false);
+  const [isAdGatingExport, setIsAdGatingExport] = useState<boolean>(false);
+  const adGateInFlightRef = useRef<boolean>(false);
+  const [eraseInkMode, setEraseInkMode] = useState<boolean>(false);
+  const eraseInkModeRef = useRef<boolean>(false);
+  eraseInkModeRef.current = eraseInkMode;
   const [pngToast, setPngToast] = useState<{
     message: string;
     bundle: ExportBundle;
@@ -1166,12 +1176,14 @@ export default function App() {
 
     const snap: UndoSnapshot = {
       paint: ctx.getImageData(0, 0, paint.width, paint.height),
+      hasCustomInkEdits: Boolean(compiled?.hasCustomInkEdits),
     };
     if (
       compiled &&
       (compiled.unit.isFreeCanvas ||
+        compiled.hasCustomInkEdits ||
         activeToolRef.current === 'ink_pen' ||
-        activeToolRef.current === 'eraser')
+        (activeToolRef.current === 'eraser' && eraseInkModeRef.current))
     ) {
       const lCtx = compiled.lineArtCanvas.getContext('2d', {
         willReadFrequently: true,
@@ -1182,6 +1194,17 @@ export default function App() {
           0,
           compiled.lineArtCanvas.width,
           compiled.lineArtCanvas.height,
+        );
+      }
+      const dCtx = compiled.detailArtCanvas?.getContext('2d', {
+        willReadFrequently: true,
+      });
+      if (dCtx) {
+        snap.detailArt = dCtx.getImageData(
+          0,
+          0,
+          compiled.detailArtCanvas.width,
+          compiled.detailArtCanvas.height,
         );
       }
     }
@@ -1205,8 +1228,12 @@ export default function App() {
 
     const currentSnap: UndoSnapshot = {
       paint: ctx.getImageData(0, 0, paint.width, paint.height),
+      hasCustomInkEdits: Boolean(compiled?.hasCustomInkEdits),
     };
     const lCtx = compiled?.lineArtCanvas.getContext('2d', {
+      willReadFrequently: true,
+    });
+    const dCtx = compiled?.detailArtCanvas?.getContext('2d', {
       willReadFrequently: true,
     });
     if (lCtx && compiled) {
@@ -1217,6 +1244,14 @@ export default function App() {
         compiled.lineArtCanvas.height,
       );
     }
+    if (dCtx && compiled) {
+      currentSnap.detailArt = dCtx.getImageData(
+        0,
+        0,
+        compiled.detailArtCanvas.width,
+        compiled.detailArtCanvas.height,
+      );
+    }
 
     const prevSnap = undoStackRef.current.pop()!;
     redoStackRef.current.push(currentSnap);
@@ -1224,7 +1259,11 @@ export default function App() {
 
     if (prevSnap.lineArt && lCtx && compiled) {
       lCtx.putImageData(prevSnap.lineArt, 0, 0);
+      compiled.hasCustomInkEdits = Boolean(prevSnap.hasCustomInkEdits);
       refreshInkMaskFromLineCanvas(compiled);
+    }
+    if (prevSnap.detailArt && dCtx && compiled) {
+      dCtx.putImageData(prevSnap.detailArt, 0, 0);
     }
 
     setCanUndo(undoStackRef.current.length > 0);
@@ -1243,8 +1282,12 @@ export default function App() {
 
     const currentSnap: UndoSnapshot = {
       paint: ctx.getImageData(0, 0, paint.width, paint.height),
+      hasCustomInkEdits: Boolean(compiled?.hasCustomInkEdits),
     };
     const lCtx = compiled?.lineArtCanvas.getContext('2d', {
+      willReadFrequently: true,
+    });
+    const dCtx = compiled?.detailArtCanvas?.getContext('2d', {
       willReadFrequently: true,
     });
     if (lCtx && compiled) {
@@ -1255,6 +1298,14 @@ export default function App() {
         compiled.lineArtCanvas.height,
       );
     }
+    if (dCtx && compiled) {
+      currentSnap.detailArt = dCtx.getImageData(
+        0,
+        0,
+        compiled.detailArtCanvas.width,
+        compiled.detailArtCanvas.height,
+      );
+    }
 
     const nextSnap = redoStackRef.current.pop()!;
     undoStackRef.current.push(currentSnap);
@@ -1262,7 +1313,11 @@ export default function App() {
 
     if (nextSnap.lineArt && lCtx && compiled) {
       lCtx.putImageData(nextSnap.lineArt, 0, 0);
+      compiled.hasCustomInkEdits = Boolean(nextSnap.hasCustomInkEdits);
       refreshInkMaskFromLineCanvas(compiled);
+    }
+    if (nextSnap.detailArt && dCtx && compiled) {
+      dCtx.putImageData(nextSnap.detailArt, 0, 0);
     }
 
     setCanUndo(undoStackRef.current.length > 0);
@@ -1308,6 +1363,8 @@ export default function App() {
       paperHeightRef.current = targetH;
 
       setActiveUnit(unit);
+      setEraseInkMode(false);
+      eraseInkModeRef.current = false;
       if (unit.isFreeCanvas) {
         setPaperGuide(unit.paperGuide ?? 'white');
         paperGuideRef.current = unit.paperGuide ?? 'white';
@@ -1542,7 +1599,8 @@ export default function App() {
           };
           pImg.src = draft.paintDataUrl;
 
-          if (draft.isFreeCanvas && draft.lineArtDataUrl) {
+          if ((draft.isFreeCanvas || draft.hasCustomInkEdits) && draft.lineArtDataUrl) {
+            targetCompiled.hasCustomInkEdits = Boolean(draft.hasCustomInkEdits);
             const lImg = new Image();
             lImg.onload = () => {
               if (loadedUnitIdRef.current !== unit.id) return;
@@ -1567,6 +1625,32 @@ export default function App() {
               }
             };
             lImg.src = draft.lineArtDataUrl;
+
+            if (draft.detailArtDataUrl && targetCompiled.detailArtCanvas) {
+              const dImg = new Image();
+              dImg.onload = () => {
+                if (loadedUnitIdRef.current !== unit.id) return;
+                const dCtx = targetCompiled.detailArtCanvas.getContext('2d', {
+                  willReadFrequently: true,
+                });
+                if (dCtx) {
+                  dCtx.clearRect(
+                    0,
+                    0,
+                    targetCompiled.width,
+                    targetCompiled.height,
+                  );
+                  dCtx.drawImage(
+                    dImg,
+                    0,
+                    0,
+                    targetCompiled.width,
+                    targetCompiled.height,
+                  );
+                }
+              };
+              dImg.src = draft.detailArtDataUrl;
+            }
           }
         });
       }
@@ -1932,7 +2016,9 @@ export default function App() {
     const evalRes = evaluateArtworkScore(paint, compiled);
     const hasCustomStrokes =
       compiled.unit.isFreeCanvas && strokeCountRef.current > 0;
-    const hasActivity = evalRes.coveragePct > 0 || hasCustomStrokes;
+    const hasInkEdits = Boolean(compiled.hasCustomInkEdits);
+    const hasActivity =
+      evalRes.coveragePct > 0 || hasCustomStrokes || hasInkEdits;
 
     if (!hasActivity && !isDirtyDraftRef.current) return;
 
@@ -1951,9 +2037,14 @@ export default function App() {
     setSaveStatus('saving');
     // Snapshot synchronously BEFORE async IndexedDB write so subsequent canvas switches stay safe
     const paintDataUrl = paint.toDataURL('image/png');
-    const lineArtDataUrl = compiled.unit.isFreeCanvas
-      ? compiled.lineArtCanvas.toDataURL('image/png')
-      : undefined;
+    const lineArtDataUrl =
+      compiled.unit.isFreeCanvas || compiled.hasCustomInkEdits
+        ? compiled.lineArtCanvas.toDataURL('image/png')
+        : undefined;
+    const detailArtDataUrl =
+      compiled.hasCustomInkEdits && compiled.detailArtCanvas
+        ? compiled.detailArtCanvas.toDataURL('image/png')
+        : undefined;
     const thumbnailDataUrl =
       renderCompactGalleryThumb(
         compiled.unit,
@@ -1987,6 +2078,8 @@ export default function App() {
       strokeCount: strokeCountRef.current,
       paintDataUrl,
       lineArtDataUrl,
+      detailArtDataUrl,
+      hasCustomInkEdits: hasInkEdits,
       thumbnailDataUrl,
       updatedAt: Date.now(),
     };
@@ -2237,11 +2330,56 @@ export default function App() {
     [],
   );
 
+  const showStudioToast = useCallback((message: string, durationMs = 2400) => {
+    setRegionToast(message);
+    if (regionToastTimerRef.current) {
+      window.clearTimeout(regionToastTimerRef.current);
+    }
+    regionToastTimerRef.current = window.setTimeout(() => {
+      setRegionToast(null);
+    }, durationMs);
+  }, []);
+
+  const runWithExportAdGate = useCallback(
+    async (
+      setTargetBundle?: React.Dispatch<React.SetStateAction<ExportBundle | null>>,
+    ): Promise<boolean> => {
+      if (adGateInFlightRef.current) return false;
+      adGateInFlightRef.current = true;
+      setIsAdGatingExport(true);
+      try {
+        const adResult = await playgamaBridge.showAdForExport();
+        if (!adResult.allowed) {
+          gameAudio.playErrorBuzz();
+          const msg =
+            'Watch the complete ad to unlock artwork export & download.';
+          showStudioToast(msg, 3200);
+          if (setTargetBundle) {
+            setTargetBundle((prev) =>
+              prev ? {...prev, deliveryHint: msg} : prev,
+            );
+          }
+          return false;
+        }
+        return true;
+      } finally {
+        adGateInFlightRef.current = false;
+        setIsAdGatingExport(false);
+      }
+    },
+    [showStudioToast],
+  );
+
   const deliverExportItem = useCallback(
     async (
       item: RenderedArtworkExport,
       setTargetBundle?: React.Dispatch<React.SetStateAction<ExportBundle | null>>,
+      skipAdGate = false,
     ) => {
+      if (!skipAdGate) {
+        const allowed = await runWithExportAdGate(setTargetBundle);
+        if (!allowed) return false;
+      }
       const res = await deliverArtworkDownload(item);
       if (res.outcome === 'saved-picker' || res.outcome === 'downloaded') {
         gameAudio.playCoinPickup();
@@ -2287,11 +2425,76 @@ export default function App() {
       }
       return false;
     },
-    [],
+    [runWithExportAdGate],
+  );
+
+  const handleCopyExportItem = useCallback(
+    async (
+      item: RenderedArtworkExport,
+      setTargetBundle?: React.Dispatch<React.SetStateAction<ExportBundle | null>>,
+    ) => {
+      const allowed = await runWithExportAdGate(setTargetBundle);
+      if (!allowed) return false;
+      const ok = await copyArtworkToClipboard(item);
+      if (ok) {
+        setCopiedPngFeedback(true);
+        gameAudio.playCoinPickup();
+        return true;
+      }
+      if (setTargetBundle) {
+        setTargetBundle((prev) =>
+          prev
+            ? {
+                ...prev,
+                deliveryHint:
+                  'Clipboard blocked in this browser — right-click the image above and choose Copy Image or Save Image.',
+              }
+            : prev,
+        );
+      }
+      gameAudio.playErrorBuzz();
+      return false;
+    },
+    [runWithExportAdGate],
+  );
+
+  const handlePrintExportItem = useCallback(
+    async (
+      dataUrl: string,
+      title: string,
+      setTargetBundle?: React.Dispatch<React.SetStateAction<ExportBundle | null>>,
+    ) => {
+      const allowed = await runWithExportAdGate(setTargetBundle);
+      if (!allowed) return false;
+      const ok = printArtworkSheet(dataUrl, title);
+      if (ok) {
+        gameAudio.playConfirmSelect();
+        return true;
+      }
+      if (setTargetBundle) {
+        setTargetBundle((prev) =>
+          prev
+            ? {
+                ...prev,
+                deliveryHint:
+                  'Print popup was blocked — allow popups or right-click the image above to save.',
+              }
+            : prev,
+        );
+      }
+      gameAudio.playErrorBuzz();
+      return false;
+    },
+    [runWithExportAdGate],
   );
 
   const handleShareArtworkItem = useCallback(
-    async (item: RenderedArtworkExport) => {
+    async (
+      item: RenderedArtworkExport,
+      setTargetBundle?: React.Dispatch<React.SetStateAction<ExportBundle | null>>,
+    ) => {
+      const allowed = await runWithExportAdGate(setTargetBundle);
+      if (!allowed) return;
       const nativeRes = await shareArtworkNative(item, activeUnit.title);
       if (nativeRes === 'shared') {
         gameAudio.playConfirmSelect();
@@ -2306,9 +2509,9 @@ export default function App() {
         gameAudio.playConfirmSelect();
         return;
       }
-      await deliverExportItem(item);
+      await deliverExportItem(item, setTargetBundle, true);
     },
-    [activeUnit.title, deliverExportItem],
+    [activeUnit.title, deliverExportItem, runWithExportAdGate],
   );
 
   const handleDownloadSavedThumb = useCallback(
@@ -2317,6 +2520,8 @@ export default function App() {
         gameAudio.playErrorBuzz();
         return;
       }
+      const allowed = await runWithExportAdGate();
+      if (!allowed) return;
       const blob = dataUrlToBlob(dataUrl);
       const isPng = dataUrl.startsWith('data:image/png');
       const format: ExportFormat = isPng ? 'png' : 'jpg';
@@ -2341,15 +2546,9 @@ export default function App() {
         await copyArtworkToClipboard(rendered);
       }
       gameAudio.playConfirmSelect();
-      setRegionToast(`Exported ${title}!`);
-      if (regionToastTimerRef.current) {
-        window.clearTimeout(regionToastTimerRef.current);
-      }
-      regionToastTimerRef.current = window.setTimeout(() => {
-        setRegionToast(null);
-      }, 2400);
+      showStudioToast(`Exported ${title}!`, 2400);
     },
-    [],
+    [runWithExportAdGate, showStudioToast],
   );
 
   const handleDownloadArtwork = useCallback(
@@ -2397,11 +2596,18 @@ export default function App() {
           return;
         }
 
+        const allowed = await runWithExportAdGate();
+        if (!allowed) return;
+
         const activeItem =
           preferredVariant === 'lineart'
             ? bundle.lineArtRendered
             : bundle.coloredRendered;
-        const downloadedCleanly = await deliverExportItem(activeItem);
+        const downloadedCleanly = await deliverExportItem(
+          activeItem,
+          undefined,
+          true,
+        );
         if (!downloadedCleanly) {
           setExportPreview({
             ...bundle,
@@ -2431,6 +2637,7 @@ export default function App() {
       exportFormat,
       exportScale,
       isExportRendering,
+      runWithExportAdGate,
     ],
   );
 
@@ -2874,6 +3081,14 @@ export default function App() {
         setActiveTool('marker');
         setIsPanMode(false);
         gameAudio.playCrispClick();
+      } else if (key === 'a') {
+        setActiveTool('airbrush');
+        setIsPanMode(false);
+        gameAudio.playCrispClick();
+      } else if (key === 'd') {
+        setActiveTool('blend');
+        setIsPanMode(false);
+        gameAudio.playCrispClick();
       } else if (key === 'e') {
         setActiveTool('eraser');
         setIsPanMode(false);
@@ -3080,12 +3295,10 @@ export default function App() {
         }
         if (
           tool === 'eraser' &&
-          compiled.unit.isFreeCanvas &&
-          !stayInsideLinesRef.current
+          (eraseInkModeRef.current ||
+            (compiled.unit.isFreeCanvas && !stayInsideLinesRef.current))
         ) {
-          if (
-            eraseFreeCanvasInk(compiled, sx, sy, sx, sy, brushSizeRef.current)
-          ) {
+          if (eraseInkLines(compiled, sx, sy, sx, sy, brushSizeRef.current)) {
             didPaint = true;
           }
         }
@@ -3221,7 +3434,13 @@ export default function App() {
         }
         pointerStateRef.current.lastPaperX = px;
         pointerStateRef.current.lastPaperY = py;
-      } else if (tool === 'brush' || tool === 'marker' || tool === 'eraser') {
+      } else if (
+        tool === 'brush' ||
+        tool === 'marker' ||
+        tool === 'airbrush' ||
+        tool === 'blend' ||
+        tool === 'eraser'
+      ) {
         for (let i = 0; i < prevPts.length; i++) {
           applyBrushStroke(
             paint,
@@ -3239,10 +3458,10 @@ export default function App() {
           );
           if (
             tool === 'eraser' &&
-            compiled.unit.isFreeCanvas &&
-            !stayInsideLinesRef.current
+            (eraseInkModeRef.current ||
+              (compiled.unit.isFreeCanvas && !stayInsideLinesRef.current))
           ) {
-            eraseFreeCanvasInk(
+            eraseInkLines(
               compiled,
               prevPts[i][0],
               prevPts[i][1],
@@ -3578,6 +3797,8 @@ export default function App() {
         !ps.spaceHeld &&
         (tool === 'brush' ||
           tool === 'marker' ||
+          tool === 'airbrush' ||
+          tool === 'blend' ||
           tool === 'eraser' ||
           tool === 'ink_pen')
       ) {
@@ -3590,14 +3811,22 @@ export default function App() {
         ctx.save();
         ctx.beginPath();
         ctx.arc(cx, cy, radius, 0, Math.PI * 2);
+        if (tool === 'airbrush') {
+          ctx.setLineDash([4, 3]);
+        }
         ctx.strokeStyle =
           tool === 'eraser'
-            ? '#2D2724'
+            ? eraseInkModeRef.current
+              ? '#C9553A'
+              : '#2D2724'
             : tool === 'ink_pen'
               ? COMIC_INK
-              : activeColorRef.current;
+              : tool === 'blend'
+                ? '#4A6B65'
+                : activeColorRef.current;
         ctx.lineWidth = 2.5;
         ctx.stroke();
+        ctx.setLineDash([]);
         ctx.beginPath();
         ctx.arc(cx, cy, Math.max(1, radius + 1.5), 0, Math.PI * 2);
         ctx.strokeStyle = 'rgba(255, 254, 250, 0.85)';
@@ -3746,6 +3975,8 @@ export default function App() {
     startRun(1, 0, CURATED_UNITS[0], true);
   }, [startRun]);
 
+  const showExportAdBadge =
+    platformStatus.isRewardedSupported || platformStatus.isInterstitialSupported;
   const pipRatio = getConfig('assetPipMascotAspectRatio') as number;
   const trophyRatio = getConfig('assetTrophyCrestAspectRatio') as number;
 
@@ -3764,10 +3995,22 @@ export default function App() {
     },
     {id: 'brush', label: 'Brush', shortcut: 'B', icon: <BrushIcon size={17} />},
     {
+      id: 'airbrush',
+      label: 'Airbrush',
+      shortcut: 'A',
+      icon: <AirbrushIcon size={17} />,
+    },
+    {
       id: 'marker',
       label: 'Marker',
       shortcut: 'M',
       icon: <MarkerIcon size={17} />,
+    },
+    {
+      id: 'blend',
+      label: 'Blend',
+      shortcut: 'D',
+      icon: <BlendIcon size={17} />,
     },
     {id: 'eraser', label: 'Eraser', shortcut: 'E', icon: <EraserIcon size={17} />},
     {
@@ -3786,12 +4029,30 @@ export default function App() {
     gameAudio.playCrispClick();
   };
 
-  const cycleSymmetryMode = () => {
-    const order: SymmetryMode[] = ['off', 'horizontal', 'mandala'];
-    const next = order[(order.indexOf(symmetryMode) + 1) % order.length];
+  const applySymmetryMode = (next: SymmetryMode) => {
     setSymmetryMode(next);
     symmetryModeRef.current = next;
     gameAudio.playCrispClick();
+    const compiled = compiledUnitRef.current;
+    const paint = paintCanvasRef.current;
+    if (!compiled || !paint) return;
+    const hasInkOrFree =
+      Boolean(compiled.hasCustomInkEdits) ||
+      (compiled.unit.isFreeCanvas && strokeCountRef.current > 0) ||
+      Boolean(draftSummariesRef.current[compiled.unit.id]);
+    if (
+      hasInkOrFree ||
+      isDirtyDraftRef.current ||
+      evaluateArtworkScore(paint, compiled).coveragePct > 0
+    ) {
+      scheduleDraftAutoSaveRef.current();
+    }
+  };
+
+  const cycleSymmetryMode = () => {
+    const order: SymmetryMode[] = ['off', 'horizontal', 'mandala'];
+    const next = order[(order.indexOf(symmetryMode) + 1) % order.length];
+    applySymmetryMode(next);
   };
 
   const guideLabel =
@@ -4083,7 +4344,7 @@ export default function App() {
         {/* DESKTOP LEFT TOOL & COLOR DOCK */}
         {gameState.status === 'PLAYING' && !isMobile && (
           <aside className="w-60 xl:w-64 shrink-0 h-full min-h-0 bg-[#F4EDE1]/95 border-r-2 border-[#DFD3C3] p-3 flex flex-col gap-3 overflow-y-auto touch-auto z-10">
-            {/* Tools Grid (6 tools: 2 rows of 3) */}
+            {/* Tools Grid (8 tools: 2 rows of 4) */}
             <div className="shrink-0">
               <div className="flex items-center justify-between mb-1.5">
                 <span className="text-[11px] font-extrabold uppercase tracking-wider text-[#6B5E57]">
@@ -4091,11 +4352,26 @@ export default function App() {
                 </span>
                 {activeTool === 'ink_pen' && (
                   <span className="text-[10px] font-extrabold px-1.5 py-0.5 rounded bg-[#2D2724] text-[#FFFEFA]">
-                    Comic Ink
+                    Edit Lines
+                  </span>
+                )}
+                {activeTool === 'airbrush' && (
+                  <span className="text-[10px] font-extrabold px-1.5 py-0.5 rounded bg-[#E86F52] text-[#FFFEFA]">
+                    Soft Shade
+                  </span>
+                )}
+                {activeTool === 'blend' && (
+                  <span className="text-[10px] font-extrabold px-1.5 py-0.5 rounded bg-[#4A6B65] text-[#FFFEFA]">
+                    Pastel Mix
+                  </span>
+                )}
+                {activeTool === 'eraser' && eraseInkMode && (
+                  <span className="text-[10px] font-extrabold px-1.5 py-0.5 rounded bg-[#C9553A] text-[#FFFEFA]">
+                    Erase Ink
                   </span>
                 )}
               </div>
-              <div className="grid grid-cols-3 gap-1.5">
+              <div className="grid grid-cols-4 gap-1">
                 {toolItems.map((t) => {
                   const active = activeTool === t.id && !isPanMode;
                   return (
@@ -4108,17 +4384,52 @@ export default function App() {
                         setIsPanMode(false);
                         gameAudio.playCrispClick();
                       }}
-                      className={`flex flex-col items-center justify-center py-1.5 px-1 rounded-lg border text-[10px] font-bold transition-all ${
+                      className={`flex flex-col items-center justify-center py-1.5 px-0.5 rounded-lg border text-[10px] font-bold transition-all ${
                         active
                           ? 'bg-[#E86F52] text-[#FFFEFA] border-[#C9553A] shadow-sm scale-[1.03]'
                           : 'bg-[#FFFEFA] text-[#2D2724] border-[#DFD3C3] hover:bg-[#FAF5EC]'
                       }`}>
                       {t.icon}
-                      <span className="mt-0.5">{t.label}</span>
+                      <span className="mt-0.5 leading-tight truncate max-w-full">
+                        {t.label}
+                      </span>
                     </button>
                   );
                 })}
               </div>
+              {activeTool === 'eraser' && (
+                <div className="mt-1.5 grid grid-cols-2 gap-1 bg-[#FAF5EC] p-1 rounded-lg border border-[#DFD3C3]">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setEraseInkMode(false);
+                      eraseInkModeRef.current = false;
+                      gameAudio.playCrispClick();
+                    }}
+                    className={`py-1 px-1.5 rounded-md text-[10px] font-bold transition-colors ${
+                      !eraseInkMode
+                        ? 'bg-[#4A6B65] text-[#FFFEFA]'
+                        : 'text-[#6B5E57] hover:text-[#2D2724]'
+                    }`}>
+                    Paint Only
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setEraseInkMode(true);
+                      eraseInkModeRef.current = true;
+                      gameAudio.playCrispClick();
+                    }}
+                    title="Erase both paint and black outlines so you can redraw with Ink Pen"
+                    className={`py-1 px-1.5 rounded-md text-[10px] font-bold transition-colors ${
+                      eraseInkMode
+                        ? 'bg-[#C9553A] text-[#FFFEFA]'
+                        : 'text-[#6B5E57] hover:text-[#2D2724]'
+                    }`}>
+                    Paint + Ink
+                  </button>
+                </div>
+              )}
             </div>
 
             {/* Brush Size & Opacity + Assist & Symmetry Toggles */}
@@ -4184,45 +4495,42 @@ export default function App() {
                   <span>{activeUnit.isFreeCanvas ? 'Keep Ink' : 'Stay in Lines'}</span>
                 </button>
 
-                {activeUnit.isFreeCanvas ? (
-                  <button
-                    type="button"
-                    onClick={cycleSymmetryMode}
-                    title="Toggle Mirror / 4-Way Mandala Symmetry"
-                    className={`px-2 py-1.5 rounded-lg border text-[11px] font-bold flex items-center justify-center gap-1 ${
-                      symmetryMode !== 'off'
-                        ? 'bg-[#E86F52] text-[#FFFEFA] border-[#C9553A]'
-                        : 'bg-[#FAF5EC] text-[#6B5E57] border-[#DFD3C3]'
-                    }`}>
-                    <SymmetryIcon size={12} />
-                    <span>{symmetryMode === 'off' ? 'Symmetry' : symmetryLabel}</span>
-                  </button>
-                ) : (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setShowReferencePeek((v) => !v);
-                      gameAudio.playCrispClick();
-                    }}
-                    className={`px-2 py-1.5 rounded-lg border text-[11px] font-bold flex items-center justify-center gap-1 ${
-                      showReferencePeek
-                        ? 'bg-[#D99B38] text-[#FFFEFA] border-[#BA8025]'
-                        : 'bg-[#FAF5EC] text-[#6B5E57] border-[#DFD3C3]'
-                    }`}>
-                    <LayersIcon size={12} />
-                    <span>Ref Peek</span>
-                  </button>
-                )}
+                <button
+                  type="button"
+                  onClick={cycleSymmetryMode}
+                  title="Toggle Mirror / 4-Way Mandala Symmetry"
+                  className={`px-2 py-1.5 rounded-lg border text-[11px] font-bold flex items-center justify-center gap-1 ${
+                    symmetryMode !== 'off'
+                      ? 'bg-[#E86F52] text-[#FFFEFA] border-[#C9553A]'
+                      : 'bg-[#FAF5EC] text-[#6B5E57] border-[#DFD3C3]'
+                  }`}>
+                  <SymmetryIcon size={12} />
+                  <span>{symmetryMode === 'off' ? 'Symmetry' : symmetryLabel}</span>
+                </button>
               </div>
 
-              {/* Extra Symmetry / Paper Guide row in Free Canvas mode */}
-              {activeUnit.isFreeCanvas && (
+              {activeUnit.isFreeCanvas ? (
                 <button
                   type="button"
                   onClick={cyclePaperGuide}
                   className="w-full px-2 py-1.5 rounded-lg border border-[#DFD3C3] bg-[#FAF5EC] hover:bg-[#EFE6D8] text-[11px] font-bold text-[#4A6B65] flex items-center justify-center gap-1.5">
                   <GridGuideIcon size={13} />
                   <span>Paper Guide: {guideLabel}</span>
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowReferencePeek((v) => !v);
+                    gameAudio.playCrispClick();
+                  }}
+                  className={`w-full px-2 py-1.5 rounded-lg border text-[11px] font-bold flex items-center justify-center gap-1.5 ${
+                    showReferencePeek
+                      ? 'bg-[#D99B38] text-[#FFFEFA] border-[#BA8025]'
+                      : 'bg-[#FAF5EC] text-[#6B5E57] border-[#DFD3C3]'
+                  }`}>
+                  <LayersIcon size={12} />
+                  <span>Ref Peek (Original Palette)</span>
                 </button>
               )}
             </div>
@@ -4495,17 +4803,21 @@ export default function App() {
               <div className="grid grid-cols-2 gap-1">
                 <button
                   type="button"
+                  disabled={isAdGatingExport || isExportRendering}
                   title="Export Colored Artwork (PNG / JPG / PDF)"
                   onClick={() => void handleDownloadArtwork(false, 'colored')}
-                  className="px-1.5 py-1.5 rounded-lg bg-[#FAF5EC] border border-[#DFD3C3] text-[#2D2724] text-[10px] font-bold flex items-center justify-center gap-1 hover:bg-[#EFE6D8]">
-                  <DownloadIcon size={12} /> Export Art
+                  className="px-1.5 py-1.5 rounded-lg bg-[#FAF5EC] border border-[#DFD3C3] text-[#2D2724] text-[10px] font-bold flex items-center justify-center gap-1 hover:bg-[#EFE6D8] disabled:opacity-60">
+                  {showExportAdBadge ? <Film size={11} className="text-[#E86F52]" /> : <DownloadIcon size={12} />}
+                  <span>{isAdGatingExport ? 'Ad...' : 'Export Art'}</span>
                 </button>
                 <button
                   type="button"
+                  disabled={isAdGatingExport || isExportRendering}
                   title="Export 300-DPI Transparent Ink Line-Art PNG"
                   onClick={() => void handleDownloadArtwork(false, 'lineart')}
-                  className="px-1.5 py-1.5 rounded-lg bg-[#FAF5EC] border border-[#4A6B65]/50 text-[#4A6B65] text-[10px] font-extrabold flex items-center justify-center gap-1 hover:bg-[#E7EFEA]">
-                  <DownloadIcon size={12} /> Ink PNG
+                  className="px-1.5 py-1.5 rounded-lg bg-[#FAF5EC] border border-[#4A6B65]/50 text-[#4A6B65] text-[10px] font-extrabold flex items-center justify-center gap-1 hover:bg-[#E7EFEA] disabled:opacity-60">
+                  {showExportAdBadge ? <Film size={11} /> : <DownloadIcon size={12} />}
+                  <span>{isAdGatingExport ? 'Ad...' : 'Ink PNG'}</span>
                 </button>
               </div>
             </div>
@@ -4551,11 +4863,10 @@ export default function App() {
               </div>
             )}
 
-          {/* Symmetry mode badge in Free Canvas */}
+          {/* Symmetry mode badge across Catalog & Free Canvas */}
           {gameState.status === 'PLAYING' &&
-            activeUnit.isFreeCanvas &&
             symmetryMode !== 'off' && (
-              <div className="pointer-events-none absolute top-3 left-1/2 -translate-x-1/2 px-3 py-1 rounded-full bg-[#E86F52]/90 text-[#FFFEFA] text-xs font-extrabold flex items-center gap-1.5 shadow-md z-20">
+              <div className="pointer-events-none absolute top-3 left-3 px-3 py-1 rounded-full bg-[#E86F52]/90 text-[#FFFEFA] text-xs font-extrabold flex items-center gap-1.5 shadow-md z-20">
                 <SymmetryIcon size={13} />
                 <span>Symmetry: {symmetryLabel}</span>
               </div>
@@ -5075,6 +5386,39 @@ export default function App() {
                     <span>Find Uncolored Gaps</span>
                   </button>
                 )}
+
+                {activeTool === 'eraser' && (
+                  <div className="grid grid-cols-2 gap-1.5 pt-1">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setEraseInkMode(false);
+                        eraseInkModeRef.current = false;
+                        gameAudio.playCrispClick();
+                      }}
+                      className={`min-h-[42px] rounded-xl text-xs font-bold border ${
+                        !eraseInkMode
+                          ? 'bg-[#4A6B65] text-white border-[#3A5650]'
+                          : 'bg-[#FAF5EC] text-[#2D2724] border-[#DFD3C3]'
+                      }`}>
+                      Erase Paint Only
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setEraseInkMode(true);
+                        eraseInkModeRef.current = true;
+                        gameAudio.playCrispClick();
+                      }}
+                      className={`min-h-[42px] rounded-xl text-xs font-bold border ${
+                        eraseInkMode
+                          ? 'bg-[#C9553A] text-white border-[#B1442B]'
+                          : 'bg-[#FAF5EC] text-[#2D2724] border-[#DFD3C3]'
+                      }`}>
+                      Erase Paint + Ink
+                    </button>
+                  </div>
+                )}
               </div>
 
               {/* Symmetry Mode */}
@@ -5093,11 +5437,7 @@ export default function App() {
                     <button
                       key={sym.id}
                       type="button"
-                      onClick={() => {
-                        setSymmetryMode(sym.id);
-                        symmetryModeRef.current = sym.id;
-                        gameAudio.playCrispClick();
-                      }}
+                      onClick={() => applySymmetryMode(sym.id)}
                       className={`min-h-[48px] rounded-xl text-xs font-bold border ${
                         symmetryMode === sym.id
                           ? 'bg-[#E86F52] text-white border-[#C9553A]'
@@ -5746,16 +6086,21 @@ export default function App() {
                               </button>
                               <button
                                 type="button"
-                                title="Download Saved Drawing"
+                                disabled={isAdGatingExport}
+                                title="Watch short ad to Download Saved Drawing"
                                 onClick={() =>
                                   void handleDownloadSavedThumb(
                                     rec.thumbnail,
                                     rec.title,
                                   )
                                 }
-                                className="px-2.5 py-1.5 rounded-lg bg-[#D99B38] hover:bg-[#BA8025] text-white text-xs font-extrabold flex items-center gap-1">
-                                <DownloadIcon size={12} />
-                                <span>Export</span>
+                                className="px-2.5 py-1.5 rounded-lg bg-[#D99B38] hover:bg-[#BA8025] text-white text-xs font-extrabold flex items-center gap-1 disabled:opacity-60">
+                                {showExportAdBadge ? (
+                                  <Film size={12} />
+                                ) : (
+                                  <DownloadIcon size={12} />
+                                )}
+                                <span>{isAdGatingExport ? 'Ad...' : 'Export'}</span>
                               </button>
                               <button
                                 type="button"
@@ -5815,15 +6160,20 @@ export default function App() {
                             </button>
                             <button
                               type="button"
+                              disabled={isAdGatingExport}
                               onClick={() =>
                                 void handleDownloadSavedThumb(
                                   rec.thumbnail,
                                   rec.title,
                                 )
                               }
-                              className="px-2.5 py-1.5 rounded-lg bg-[#D99B38] hover:bg-[#BA8025] text-white text-xs font-extrabold flex items-center gap-1">
-                              <DownloadIcon size={12} />
-                              <span>Export</span>
+                              className="px-2.5 py-1.5 rounded-lg bg-[#D99B38] hover:bg-[#BA8025] text-white text-xs font-extrabold flex items-center gap-1 disabled:opacity-60">
+                              {showExportAdBadge ? (
+                                <Film size={12} />
+                              ) : (
+                                <DownloadIcon size={12} />
+                              )}
+                              <span>{isAdGatingExport ? 'Ad...' : 'Export'}</span>
                             </button>
                           </div>
                         </div>
@@ -5877,15 +6227,22 @@ export default function App() {
                                 {rec.thumbnail && (
                                   <button
                                     type="button"
+                                    disabled={isAdGatingExport}
                                     onClick={() =>
                                       void handleDownloadSavedThumb(
                                         rec.thumbnail!,
                                         rec.title,
                                       )
                                     }
-                                    className="px-2.5 py-1 rounded-lg bg-[#D99B38] hover:bg-[#BA8025] text-white text-[11px] font-extrabold flex items-center gap-1 shrink-0">
-                                    <DownloadIcon size={12} />
-                                    <span>Export</span>
+                                    className="px-2.5 py-1 rounded-lg bg-[#D99B38] hover:bg-[#BA8025] text-white text-[11px] font-extrabold flex items-center gap-1 shrink-0 disabled:opacity-60">
+                                    {showExportAdBadge ? (
+                                      <Film size={12} />
+                                    ) : (
+                                      <DownloadIcon size={12} />
+                                    )}
+                                    <span>
+                                      {isAdGatingExport ? 'Ad...' : 'Export'}
+                                    </span>
                                   </button>
                                 )}
                               </div>
@@ -6624,55 +6981,66 @@ export default function App() {
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                     <button
                       type="button"
+                      disabled={isAdGatingExport}
                       onClick={() =>
                         void deliverExportItem(activeItem, setExportPreview)
                       }
-                      className="min-h-[46px] px-3 py-2 rounded-xl bg-[#E86F52] hover:bg-[#D55C3F] text-white font-extrabold text-xs flex items-center justify-center gap-1.5">
+                      className="min-h-[46px] px-3 py-2 rounded-xl bg-[#E86F52] hover:bg-[#D55C3F] text-white font-extrabold text-xs flex items-center justify-center gap-1.5 disabled:opacity-60">
                       <DownloadIcon size={15} />
                       <span>
-                        Download {exportPreview.format.toUpperCase()}
+                        {isAdGatingExport
+                          ? 'Watching Ad...'
+                          : `Download ${exportPreview.format.toUpperCase()}`}
                       </span>
+                      {showExportAdBadge && !isAdGatingExport && (
+                        <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-black/20 text-[10px]">
+                          <Film size={10} /> Ad
+                        </span>
+                      )}
                     </button>
 
                     <button
                       type="button"
-                      onClick={async () => {
-                        const ok = await copyArtworkToClipboard(activeItem);
-                        if (ok) {
-                          setCopiedPngFeedback(true);
-                          gameAudio.playCoinPickup();
-                        } else {
-                          setExportPreview((p) =>
-                            p
-                              ? {
-                                  ...p,
-                                  deliveryHint:
-                                    'Clipboard blocked in this browser — right-click the image above and choose Copy Image or Save Image.',
-                                }
-                              : p,
-                          );
-                          gameAudio.playErrorBuzz();
-                        }
-                      }}
-                      className="min-h-[46px] px-3 py-2 rounded-xl bg-[#FFFEFA] border-2 border-[#DFD3C3] hover:bg-[#F4EDE1] text-[#2D2724] font-extrabold text-xs flex items-center justify-center gap-1.5">
-                      <span>{copiedPngFeedback ? 'Copied to Clipboard!' : 'Copy Image'}</span>
+                      disabled={isAdGatingExport}
+                      onClick={() =>
+                        void handleCopyExportItem(activeItem, setExportPreview)
+                      }
+                      className="min-h-[46px] px-3 py-2 rounded-xl bg-[#FFFEFA] border-2 border-[#DFD3C3] hover:bg-[#F4EDE1] text-[#2D2724] font-extrabold text-xs flex items-center justify-center gap-1.5 disabled:opacity-60">
+                      <span>
+                        {copiedPngFeedback
+                          ? 'Copied to Clipboard!'
+                          : isAdGatingExport
+                            ? 'Watching Ad...'
+                            : 'Copy Image'}
+                      </span>
+                      {showExportAdBadge &&
+                        !copiedPngFeedback &&
+                        !isAdGatingExport && (
+                          <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-[#E86F52]/15 text-[#C9553A] text-[10px]">
+                            <Film size={10} /> Ad
+                          </span>
+                        )}
                     </button>
 
                     <button
                       type="button"
-                      onClick={() => {
-                        const ok = printArtworkSheet(
+                      disabled={isAdGatingExport}
+                      onClick={() =>
+                        void handlePrintExportItem(
                           activeUrl,
                           activeUnit.title,
-                        );
-                        if (ok) {
-                          gameAudio.playConfirmSelect();
-                        } else {
-                          gameAudio.playErrorBuzz();
-                        }
-                      }}
-                      className="min-h-[46px] px-3 py-2 rounded-xl bg-[#4A6B65] hover:bg-[#3A5650] text-white font-extrabold text-xs flex items-center justify-center gap-1.5">
-                      <span>Print / Save PDF</span>
+                          setExportPreview,
+                        )
+                      }
+                      className="min-h-[46px] px-3 py-2 rounded-xl bg-[#4A6B65] hover:bg-[#3A5650] text-white font-extrabold text-xs flex items-center justify-center gap-1.5 disabled:opacity-60">
+                      <span>
+                        {isAdGatingExport ? 'Watching Ad...' : 'Print / Save PDF'}
+                      </span>
+                      {showExportAdBadge && !isAdGatingExport && (
+                        <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-black/20 text-[10px]">
+                          <Film size={10} /> Ad
+                        </span>
+                      )}
                     </button>
 
                     <button
@@ -6688,9 +7056,24 @@ export default function App() {
                     typeof navigator.share === 'function' && (
                       <button
                         type="button"
-                        onClick={() => void handleShareArtworkItem(activeItem)}
-                        className="w-full min-h-[42px] px-3 py-1.5 rounded-xl bg-[#2D2724] hover:bg-[#433A36] text-white font-bold text-xs flex items-center justify-center gap-1.5">
-                        <span>Share / Save to Photos</span>
+                        disabled={isAdGatingExport}
+                        onClick={() =>
+                          void handleShareArtworkItem(
+                            activeItem,
+                            setExportPreview,
+                          )
+                        }
+                        className="w-full min-h-[42px] px-3 py-1.5 rounded-xl bg-[#2D2724] hover:bg-[#433A36] text-white font-bold text-xs flex items-center justify-center gap-1.5 disabled:opacity-60">
+                        <span>
+                          {isAdGatingExport
+                            ? 'Watching Ad...'
+                            : 'Share / Save to Photos'}
+                        </span>
+                        {showExportAdBadge && !isAdGatingExport && (
+                          <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-white/15 text-[10px]">
+                            <Film size={10} /> Ad
+                          </span>
+                        )}
                       </button>
                     )}
                 </div>
@@ -6837,23 +7220,34 @@ export default function App() {
                     <div className="grid grid-cols-3 gap-1.5">
                       <button
                         type="button"
+                        disabled={isAdGatingExport}
                         onClick={() =>
                           void deliverExportItem(item, setOverlayExportPreview)
                         }
-                        className="min-h-[40px] rounded-lg bg-[#E86F52] text-white text-xs font-extrabold">
-                        Download
+                        className="min-h-[40px] rounded-lg bg-[#E86F52] text-white text-xs font-extrabold flex items-center justify-center gap-1 disabled:opacity-60">
+                        {showExportAdBadge && <Film size={11} />}
+                        <span>{isAdGatingExport ? 'Ad...' : 'Download'}</span>
                       </button>
                       <button
                         type="button"
-                        onClick={async () => {
-                          const ok = await copyArtworkToClipboard(item);
-                          if (ok) {
-                            setCopiedPngFeedback(true);
-                            gameAudio.playCoinPickup();
-                          }
-                        }}
-                        className="min-h-[40px] rounded-lg bg-[#4A6B65] text-white text-xs font-bold">
-                        {copiedPngFeedback ? 'Copied!' : 'Copy'}
+                        disabled={isAdGatingExport}
+                        onClick={() =>
+                          void handleCopyExportItem(
+                            item,
+                            setOverlayExportPreview,
+                          )
+                        }
+                        className="min-h-[40px] rounded-lg bg-[#4A6B65] text-white text-xs font-bold flex items-center justify-center gap-1 disabled:opacity-60">
+                        {showExportAdBadge && !copiedPngFeedback && (
+                          <Film size={11} />
+                        )}
+                        <span>
+                          {copiedPngFeedback
+                            ? 'Copied!'
+                            : isAdGatingExport
+                              ? 'Ad...'
+                              : 'Copy'}
+                        </span>
                       </button>
                       <button
                         type="button"
@@ -6990,29 +7384,48 @@ export default function App() {
                     <div className="grid grid-cols-3 gap-1.5">
                       <button
                         type="button"
+                        disabled={isAdGatingExport}
                         onClick={() =>
                           void deliverExportItem(item, setOverlayExportPreview)
                         }
-                        className="min-h-[40px] rounded-lg bg-[#E86F52] text-white text-xs font-extrabold">
-                        Download
+                        className="min-h-[40px] rounded-lg bg-[#E86F52] text-white text-xs font-extrabold flex items-center justify-center gap-1 disabled:opacity-60">
+                        {showExportAdBadge && <Film size={11} />}
+                        <span>{isAdGatingExport ? 'Ad...' : 'Download'}</span>
                       </button>
                       <button
                         type="button"
-                        onClick={async () => {
-                          const ok = await copyArtworkToClipboard(item);
-                          if (ok) {
-                            setCopiedPngFeedback(true);
-                            gameAudio.playCoinPickup();
-                          }
-                        }}
-                        className="min-h-[40px] rounded-lg bg-[#4A6B65] text-white text-xs font-bold">
-                        {copiedPngFeedback ? 'Copied!' : 'Copy'}
+                        disabled={isAdGatingExport}
+                        onClick={() =>
+                          void handleCopyExportItem(
+                            item,
+                            setOverlayExportPreview,
+                          )
+                        }
+                        className="min-h-[40px] rounded-lg bg-[#4A6B65] text-white text-xs font-bold flex items-center justify-center gap-1 disabled:opacity-60">
+                        {showExportAdBadge && !copiedPngFeedback && (
+                          <Film size={11} />
+                        )}
+                        <span>
+                          {copiedPngFeedback
+                            ? 'Copied!'
+                            : isAdGatingExport
+                              ? 'Ad...'
+                              : 'Copy'}
+                        </span>
                       </button>
                       <button
                         type="button"
-                        onClick={() => printArtworkSheet(item.dataUrl, activeUnit.title)}
-                        className="min-h-[40px] rounded-lg bg-[#2D2724] text-white text-xs font-bold">
-                        Save PDF
+                        disabled={isAdGatingExport}
+                        onClick={() =>
+                          void handlePrintExportItem(
+                            item.dataUrl,
+                            activeUnit.title,
+                            setOverlayExportPreview,
+                          )
+                        }
+                        className="min-h-[40px] rounded-lg bg-[#2D2724] text-white text-xs font-bold flex items-center justify-center gap-1 disabled:opacity-60">
+                        {showExportAdBadge && <Film size={11} />}
+                        <span>{isAdGatingExport ? 'Ad...' : 'Save PDF'}</span>
                       </button>
                     </div>
                   </div>

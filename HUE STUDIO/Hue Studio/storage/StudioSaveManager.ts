@@ -33,6 +33,8 @@ export interface ArtworkDraftRecord {
   strokeCount: number;
   paintDataUrl: string;
   lineArtDataUrl?: string;
+  detailArtDataUrl?: string;
+  hasCustomInkEdits?: boolean;
   thumbnailDataUrl: string;
   updatedAt: number;
 }

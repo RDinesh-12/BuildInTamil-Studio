@@ -384,7 +384,7 @@ class PlaygamaBridgeService {
     this.broadcastAudioMute();
   }
 
-  public async showInterstitial(): Promise<boolean> {
+  public async showInterstitial(ignoreCooldown = false): Promise<boolean> {
     const bridge = this.getBridge();
     const adv = bridge?.advertisement;
     if (!adv?.isInterstitialSupported || typeof adv.showInterstitial !== 'function') {
@@ -392,7 +392,7 @@ class PlaygamaBridgeService {
     }
 
     const now = Date.now();
-    if (now - this.lastInterstitialAt < INTERSTITIAL_COOLDOWN_MS) {
+    if (!ignoreCooldown && now - this.lastInterstitialAt < INTERSTITIAL_COOLDOWN_MS) {
       return false;
     }
 
@@ -502,6 +502,53 @@ class PlaygamaBridgeService {
         cleanup(false);
       }
     });
+  }
+
+  /**
+   * Plays an ad gate before every artwork export/download action when platform ads
+   * are available. Prefers Rewarded Ads (never soft-locking when ad adapters fail
+   * or are unsupported offline), and falls back cleanly to Interstitials.
+   */
+  public isExportAdSupported(): boolean {
+    const status = this.getStatus();
+    return status.isRewardedSupported || status.isInterstitialSupported;
+  }
+
+  public async showAdForExport(): Promise<{
+    allowed: boolean;
+    cancelledByUser: boolean;
+    adType: 'rewarded' | 'interstitial' | 'none';
+  }> {
+    const bridge = this.getBridge();
+    const adv = bridge?.advertisement;
+    if (!adv) {
+      return {allowed: true, cancelledByUser: false, adType: 'none'};
+    }
+
+    if (adv.isRewardedSupported && typeof adv.showRewarded === 'function') {
+      const res = await this.showRewarded(() => {});
+      if (res.rewarded) {
+        return {allowed: true, cancelledByUser: false, adType: 'rewarded'};
+      }
+      if (res.shown) {
+        return {allowed: false, cancelledByUser: true, adType: 'rewarded'};
+      }
+      // Rewarded ad failed to fill/open — try interstitial cleanly
+    }
+
+    if (
+      adv.isInterstitialSupported &&
+      typeof adv.showInterstitial === 'function'
+    ) {
+      const shown = await this.showInterstitial(true);
+      return {
+        allowed: true,
+        cancelledByUser: false,
+        adType: shown ? 'interstitial' : 'none',
+      };
+    }
+
+    return {allowed: true, cancelledByUser: false, adType: 'none'};
   }
 
   public async submitScore(

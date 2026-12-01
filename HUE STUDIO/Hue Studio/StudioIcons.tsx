@@ -196,3 +196,21 @@ export const SaveGalleryIcon: React.FC<IconProps> = ({size = 15, className}) => 
     <path d="m19 21-7-4-7 4V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v16z" />
   </svg>
 );
+
+export const AirbrushIcon: React.FC<IconProps> = ({size = 17, className}) => (
+  <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}>
+    <path d="M9 15 19.5 4.5a1.5 1.5 0 0 1 2.1 2.1L11 17l-4 1 2-3z" />
+    <circle cx="5" cy="19" r="1" fill="currentColor" />
+    <circle cx="3.5" cy="15.5" r="0.9" fill="currentColor" />
+    <circle cx="8" cy="21" r="0.9" fill="currentColor" />
+    <circle cx="5.5" cy="12.5" r="0.8" fill="currentColor" />
+  </svg>
+);
+
+export const BlendIcon: React.FC<IconProps> = ({size = 17, className}) => (
+  <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}>
+    <circle cx="9.5" cy="14" r="5" />
+    <circle cx="15" cy="10" r="5" />
+    <path d="M12 17.5a5 5 0 0 0 2.5-9.5" />
+  </svg>
+);

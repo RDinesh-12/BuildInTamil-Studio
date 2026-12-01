@@ -179,6 +179,42 @@ function drawStudioSignature(
   ctx.restore();
 }
 
+function compositeExportLineArt(
+  ctx: CanvasRenderingContext2D,
+  unit: ColoringUnit,
+  compiled: CompiledUnitData | null,
+  outW: number,
+  outH: number,
+  paperWidth: number,
+  paperHeight: number,
+  motif: SketchMotif,
+  inkStyle: InkRenderStyle,
+): void {
+  if (
+    (unit.isFreeCanvas || unit.isCustom || compiled?.hasCustomInkEdits) &&
+    compiled?.lineArtCanvas
+  ) {
+    if (compiled.detailArtCanvas && !unit.isFreeCanvas) {
+      ctx.drawImage(compiled.detailArtCanvas, 0, 0, outW, outH);
+    }
+    ctx.drawImage(compiled.lineArtCanvas, 0, 0, outW, outH);
+  } else if (!unit.isFreeCanvas) {
+    drawUnitVectorArtwork(
+      ctx,
+      unit,
+      outW,
+      outH,
+      'line-only',
+      paperWidth,
+      paperHeight,
+      motif,
+      inkStyle,
+      true,
+    );
+  }
+  drawDecorativeMotifBorder(ctx, outW, outH, motif, COMIC_INK, inkStyle);
+}
+
 export async function renderArtworkExport(
   opts: ArtworkExportOptions,
 ): Promise<RenderedArtworkExport> {
@@ -230,29 +266,17 @@ export async function renderArtworkExport(
 
     ctx.drawImage(paintCanvas, 0, 0, outW, outH);
 
-    if (!unit.isFreeCanvas) {
-      if (unit.isCustom && compiled?.lineArtCanvas) {
-        if (compiled.detailArtCanvas) {
-          ctx.drawImage(compiled.detailArtCanvas, 0, 0, outW, outH);
-        }
-        ctx.drawImage(compiled.lineArtCanvas, 0, 0, outW, outH);
-      } else {
-        drawUnitVectorArtwork(
-          ctx,
-          unit,
-          outW,
-          outH,
-          'line-only',
-          paperWidth,
-          paperHeight,
-          motif,
-          inkStyle,
-          true,
-        );
-      }
-    }
-
-    drawDecorativeMotifBorder(ctx, outW, outH, motif, COMIC_INK, inkStyle);
+    compositeExportLineArt(
+      ctx,
+      unit,
+      compiled,
+      outW,
+      outH,
+      paperWidth,
+      paperHeight,
+      motif,
+      inkStyle,
+    );
 
     if (includeSignature) {
       drawStudioSignature(ctx, outW, outH, unit.title);
@@ -264,29 +288,17 @@ export async function renderArtworkExport(
       ctx.fillRect(0, 0, outW, outH);
     }
 
-    if (!unit.isFreeCanvas) {
-      if (unit.isCustom && compiled?.lineArtCanvas) {
-        if (compiled.detailArtCanvas) {
-          ctx.drawImage(compiled.detailArtCanvas, 0, 0, outW, outH);
-        }
-        ctx.drawImage(compiled.lineArtCanvas, 0, 0, outW, outH);
-      } else {
-        drawUnitVectorArtwork(
-          ctx,
-          unit,
-          outW,
-          outH,
-          'line-only',
-          paperWidth,
-          paperHeight,
-          motif,
-          inkStyle,
-          true,
-        );
-      }
-    }
-
-    drawDecorativeMotifBorder(ctx, outW, outH, motif, COMIC_INK, inkStyle);
+    compositeExportLineArt(
+      ctx,
+      unit,
+      compiled,
+      outW,
+      outH,
+      paperWidth,
+      paperHeight,
+      motif,
+      inkStyle,
+    );
   }
 
   const mimeType = format === 'jpg' ? 'image/jpeg' : 'image/png';
@@ -348,29 +360,17 @@ export function renderCompactGalleryThumb(
 
     ctx.drawImage(paintCanvas, 0, 0, thumbW, thumbH);
 
-    if (!unit.isFreeCanvas) {
-      if (unit.isCustom && compiled?.lineArtCanvas) {
-        if (compiled.detailArtCanvas) {
-          ctx.drawImage(compiled.detailArtCanvas, 0, 0, thumbW, thumbH);
-        }
-        ctx.drawImage(compiled.lineArtCanvas, 0, 0, thumbW, thumbH);
-      } else {
-        drawUnitVectorArtwork(
-          ctx,
-          unit,
-          thumbW,
-          thumbH,
-          'line-only',
-          paperWidth,
-          paperHeight,
-          motif,
-          inkStyle,
-          true,
-        );
-      }
-    }
-
-    drawDecorativeMotifBorder(ctx, thumbW, thumbH, motif, COMIC_INK, inkStyle);
+    compositeExportLineArt(
+      ctx,
+      unit,
+      compiled,
+      thumbW,
+      thumbH,
+      paperWidth,
+      paperHeight,
+      motif,
+      inkStyle,
+    );
     return canvas.toDataURL('image/jpeg', 0.84);
   } catch {
     return '';

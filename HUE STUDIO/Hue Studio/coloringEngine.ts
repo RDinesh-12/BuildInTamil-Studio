@@ -10,6 +10,8 @@ export type PaintTool =
   | 'brush'
   | 'bucket'
   | 'marker'
+  | 'airbrush'
+  | 'blend'
   | 'ink_pen'
   | 'eraser'
   | 'eyedropper';
@@ -918,6 +920,7 @@ export interface CompiledUnitData {
   referencePixels: Uint8ClampedArray;
   totalFillablePixels: number;
   inkStyle: InkRenderStyle;
+  hasCustomInkEdits?: boolean;
 }
 
 export interface ScoreEvaluation {
@@ -1579,13 +1582,15 @@ export function applyInkPenStroke(
       }
     }
   }
+  compiled.hasCustomInkEdits = true;
   return true;
 }
 
 /**
- * Erases user-drawn Ink Pen strokes inside the inner frame on Free Canvas mode.
+ * Erases ink outlines (both user-drawn and catalog/imported outlines inside the inner studio frame)
+ * and clears detail shading beneath the erased stroke, syncing inkMask immediately.
  */
-export function eraseFreeCanvasInk(
+export function eraseInkLines(
   compiled: CompiledUnitData,
   x0: number,
   y0: number,
@@ -1593,7 +1598,7 @@ export function eraseFreeCanvasInk(
   y1: number,
   size: number,
 ): boolean {
-  const {width, height, lineArtCanvas, inkMask} = compiled;
+  const {width, height, lineArtCanvas, detailArtCanvas, inkMask} = compiled;
   const ctx = lineArtCanvas.getContext('2d', {willReadFrequently: true});
   if (!ctx) return false;
 
@@ -1605,20 +1610,28 @@ export function eraseFreeCanvasInk(
   const maxY = Math.min(height - 18, Math.ceil(Math.max(y0, y1) + pad));
   if (maxX < minX || maxY < minY) return false;
 
-  ctx.save();
-  ctx.beginPath();
-  ctx.rect(17, 17, width - 34, height - 34);
-  ctx.clip();
-  ctx.globalCompositeOperation = 'destination-out';
-  ctx.strokeStyle = '#000000';
-  ctx.lineCap = 'round';
-  ctx.lineJoin = 'round';
-  ctx.lineWidth = radius * 2;
-  ctx.beginPath();
-  ctx.moveTo(x0, y0);
-  ctx.lineTo(x1, y1 + 0.01);
-  ctx.stroke();
-  ctx.restore();
+  const applyEraseStroke = (targetCtx: CanvasRenderingContext2D) => {
+    targetCtx.save();
+    targetCtx.beginPath();
+    targetCtx.rect(17, 17, width - 34, height - 34);
+    targetCtx.clip();
+    targetCtx.globalCompositeOperation = 'destination-out';
+    targetCtx.strokeStyle = '#000000';
+    targetCtx.lineCap = 'round';
+    targetCtx.lineJoin = 'round';
+    targetCtx.lineWidth = radius * 2;
+    targetCtx.beginPath();
+    targetCtx.moveTo(x0, y0);
+    targetCtx.lineTo(x1, y1 + 0.01);
+    targetCtx.stroke();
+    targetCtx.restore();
+  };
+
+  applyEraseStroke(ctx);
+  const dCtx = detailArtCanvas?.getContext('2d', {willReadFrequently: true});
+  if (dCtx) {
+    applyEraseStroke(dCtx);
+  }
 
   const boxW = maxX - minX + 1;
   const boxH = maxY - minY + 1;
@@ -1631,8 +1644,11 @@ export function eraseFreeCanvasInk(
       inkMask[row + px] = boxData[(ly * boxW + lx) * 4 + 3] > 85 ? 1 : 0;
     }
   }
+  compiled.hasCustomInkEdits = true;
   return true;
 }
+
+export const eraseFreeCanvasInk = eraseInkLines;
 
 /**
  * Deterministic spatial cold-press paper tooth factor [0.88..1.0] for tactile brushstroke texture.
@@ -1643,7 +1659,15 @@ function paperTooth(px: number, py: number): number {
 }
 
 /**
- * Applies a brush/marker/eraser stroke segment directly onto paintCanvas using ImageData.
+ * Deterministic stipple mist factor for Airbrush shading & soft highlight spatter.
+ */
+function airbrushGrain(px: number, py: number, seedBias: number): number {
+  const h = (((px * 2654435761) ^ (py * 2246822519) ^ seedBias) >>> 0) % 100;
+  return h < 72 ? 0.55 + (h / 72) * 0.45 : 0.14;
+}
+
+/**
+ * Applies a brush/marker/airbrush/blend/eraser stroke segment directly onto paintCanvas using ImageData.
  */
 export function applyBrushStroke(
   paintCanvas: HTMLCanvasElement,
@@ -1655,7 +1679,7 @@ export function applyBrushStroke(
   colorHex: string,
   size: number,
   opacity: number,
-  tool: 'brush' | 'marker' | 'eraser',
+  tool: 'brush' | 'marker' | 'airbrush' | 'blend' | 'eraser',
   stayInsideLines: boolean,
   lockedRegionId: number,
 ): boolean {
@@ -1664,8 +1688,8 @@ export function applyBrushStroke(
 
   const {width, height, regionIdMap, inkMask, unit} = compiled;
   const isFree = Boolean(unit.isFreeCanvas);
-  const radius = Math.max(1, size * 0.5);
-  const pad = Math.ceil(radius) + 2;
+  const radius = Math.max(1, size * (tool === 'airbrush' ? 0.72 : 0.5));
+  const pad = Math.ceil(radius) + 4;
 
   const minX = Math.max(isFree ? 17 : 0, Math.floor(Math.min(x0, x1) - pad));
   const minY = Math.max(isFree ? 17 : 0, Math.floor(Math.min(y0, y1) - pad));
@@ -1683,6 +1707,7 @@ export function applyBrushStroke(
 
   const imgData = ctx.getImageData(minX, minY, boxW, boxH);
   const data = imgData.data;
+  const orig = tool === 'blend' ? new Uint8ClampedArray(data) : null;
   const [tr, tg, tb] = hexToRgb(colorHex);
 
   const dx = x1 - x0;
@@ -1692,8 +1717,13 @@ export function applyBrushStroke(
   const effectiveAlpha =
     tool === 'marker'
       ? Math.max(0.08, Math.min(0.6, opacity * 0.45))
-      : Math.max(0.05, Math.min(1, opacity));
+      : tool === 'airbrush'
+        ? Math.max(0.04, Math.min(0.42, opacity * 0.28))
+        : tool === 'blend'
+          ? Math.max(0.15, Math.min(0.85, opacity * 0.65))
+          : Math.max(0.05, Math.min(1, opacity));
 
+  const spraySeed = ((Math.round(x1 * 3) * 19349663) ^ (Math.round(y1 * 3) * 83492791)) >>> 0;
   let modified = false;
 
   for (let py = minY; py <= maxY; py++) {
@@ -1723,14 +1753,85 @@ export function applyBrushStroke(
       if (d2 > rSq) continue;
 
       const dist = Math.sqrt(d2);
+      const normDist = dist / radius;
+
+      if (tool === 'blend' && orig) {
+        const smudgeStrength =
+          effectiveAlpha * Math.max(0, 1 - normDist * normDist);
+        if (smudgeStrength <= 0.02) continue;
+
+        let sumR = 0;
+        let sumG = 0;
+        let sumB = 0;
+        let sumA = 0;
+        let weightSum = 0;
+        const step = Math.max(1, Math.min(3, Math.round(radius * 0.25)));
+
+        for (let oy = -step; oy <= step; oy += step) {
+          const ny = localY + oy;
+          if (ny < 0 || ny >= boxH) continue;
+          const nPy = minY + ny;
+          for (let ox = -step; ox <= step; ox += step) {
+            const nx = px - minX + ox;
+            if (nx < 0 || nx >= boxW) continue;
+            const nPx = minX + nx;
+            const nIdx = nPy * width + nPx;
+            if (inkMask[nIdx] === 1) continue;
+            if (
+              !isFree &&
+              stayInsideLines &&
+              lockedRegionId > 0 &&
+              regionIdMap[nIdx] !== lockedRegionId
+            ) {
+              continue;
+            }
+            const np4 = (ny * boxW + nx) * 4;
+            const na = orig[np4 + 3] / 255;
+            if (na <= 0.02) continue;
+            const w = ox === 0 && oy === 0 ? 2 : 1;
+            sumR += orig[np4] * na * w;
+            sumG += orig[np4 + 1] * na * w;
+            sumB += orig[np4 + 2] * na * w;
+            sumA += na * w;
+            weightSum += w;
+          }
+        }
+
+        if (sumA > 0.05 && weightSum > 0) {
+          const avgR = sumR / sumA;
+          const avgG = sumG / sumA;
+          const avgB = sumB / sumA;
+          const avgA = sumA / weightSum;
+          const p4 = (localY * boxW + (px - minX)) * 4;
+          const curA = orig[p4 + 3] / 255;
+          const targetA = Math.min(1, curA + (avgA - curA) * smudgeStrength * 0.7);
+          const curR = curA > 0.02 ? orig[p4] : avgR;
+          const curG = curA > 0.02 ? orig[p4 + 1] : avgG;
+          const curB = curA > 0.02 ? orig[p4 + 2] : avgB;
+          data[p4] = Math.round(curR + (avgR - curR) * smudgeStrength);
+          data[p4 + 1] = Math.round(curG + (avgG - curG) * smudgeStrength);
+          data[p4 + 2] = Math.round(curB + (avgB - curB) * smudgeStrength);
+          data[p4 + 3] = Math.round(Math.max(curA, targetA) * 255);
+          modified = true;
+        }
+        continue;
+      }
+
       const edgeFalloff =
         tool === 'marker'
           ? 1
-          : dist > radius - 1.5
-            ? Math.max(0, (radius - dist) / 1.5)
+          : tool === 'airbrush'
+            ? Math.pow(Math.max(0, 1 - normDist), 1.85)
+            : dist > radius - 1.5
+              ? Math.max(0, (radius - dist) / 1.5)
+              : 1;
+      const tex =
+        tool === 'brush'
+          ? paperTooth(px, py)
+          : tool === 'airbrush'
+            ? airbrushGrain(px, py, spraySeed)
             : 1;
-      const tooth = tool === 'brush' ? paperTooth(px, py) : 1;
-      const strength = effectiveAlpha * edgeFalloff * tooth;
+      const strength = effectiveAlpha * edgeFalloff * tex;
       if (strength <= 0.01) continue;
 
       const p4 = (localY * boxW + (px - minX)) * 4;
@@ -1830,7 +1931,7 @@ export function floodFillCanvas(
 
   const matchesStart = (idx: number): boolean => {
     if (inkMask[idx] === 1) return false;
-    if (!isFree && stayInsideLines) {
+    if (!isFree && !compiled.hasCustomInkEdits && stayInsideLines) {
       if (startRegion === 0) return false;
       if (regionIdMap[idx] !== startRegion) return false;
     }
