@@ -1,0 +1,41 @@
+{
+  "total_duration": 247.12,
+  "beats": [
+    {
+      "index": 0,
+      "start": 0.0,
+      "end": 21.35,
+      "sub_split": null
+    },
+    {
+      "index": 1,
+      "start": 21.35,
+      "end": 66.25,
+      "sub_split": null
+    },
+    {
+      "index": 2,
+      "start": 66.25,
+      "end": 108.97,
+      "sub_split": 21.0
+    },
+    {
+      "index": 3,
+      "start": 108.97,
+      "end": 155.24,
+      "sub_split": 23.46
+    },
+    {
+      "index": 4,
+      "start": 155.24,
+      "end": 201.74,
+      "sub_split": null
+    },
+    {
+      "index": 5,
+      "start": 201.74,
+      "end": 247.12,
+      "sub_split": 28.7
+    }
+  ]
+}

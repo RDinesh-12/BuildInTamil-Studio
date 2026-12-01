@@ -1,0 +1,25 @@
+{
+  "name": "mutant-gate-runner",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "test:collision": "node tests/run-collision-tests.mjs",
+    "build:playgama": "tsc --noEmit && vite build --mode playgama --outDir dist-playgama",
+    "build:youtube": "tsc --noEmit && vite build --mode youtube --outDir dist-ytplayables",
+    "build:crazygames": "tsc --noEmit && vite build --mode crazygames --outDir dist-crazygames",
+    "package": "npm run build:playgama && npm run build:youtube && npm run build:crazygames && powershell -ExecutionPolicy Bypass -File scripts/package-zips.ps1",
+    "preview": "vite preview"
+  },
+  "dependencies": {
+    "cannon-es": "^0.20.0",
+    "three": "^0.170.0"
+  },
+  "devDependencies": {
+    "@types/three": "^0.170.0",
+    "typescript": "^5.7.2",
+    "vite": "^6.0.5"
+  }
+}

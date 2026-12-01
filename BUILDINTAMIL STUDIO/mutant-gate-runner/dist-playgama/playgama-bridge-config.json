@@ -1,0 +1,13 @@
+{
+  "advertisement": {
+    "interstitial": {
+      "preloadOnStart": true,
+      "autoShow": []
+    },
+    "rewarded": {
+      "preloadOnStart": true
+    },
+    "useBuiltInErrorPopup": true
+  },
+  "sendAnalyticsEvents": true
+}

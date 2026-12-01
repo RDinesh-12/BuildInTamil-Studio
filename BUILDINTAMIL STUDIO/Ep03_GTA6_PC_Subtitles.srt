@@ -1,0 +1,123 @@
+1
+00:00:00,250 --> 00:00:06,319
+Arjun: Machan Karthik! GTA 6 PC free 180GB link vandhuruchu — download podava?!
+
+2
+00:00:06,439 --> 00:00:13,219
+Karthik: Dei stop! Adhu malware exe! Nov 19 PS5/Xbox-la mattum launch — zero official PC build!
+
+3
+00:00:13,339 --> 00:00:15,922
+Arjun: Acho! Appo keela Q1 2027 date unmaiyaa?
+
+4
+00:00:16,042 --> 00:00:20,830
+Karthik: GamesBeat report Q1 2027 rumor irukku! Yen late aaguthu nu paakalam!
+
+5
+00:00:21,600 --> 00:00:29,389
+Arjun: Unity maari export click panni exe thara vendiyadhuthaane — Rockstar yen wait pannuthu?
+
+6
+00:00:29,509 --> 00:00:40,862
+Karthik: Custom RAGE engine! Mela green box-la PS5/Xbox Unified GDDR6 RAM — zero-copy direct pointers!
+
+7
+00:00:40,982 --> 00:00:47,702
+Arjun: Aana keela PC-la System RAM thani, VRAM thani — naduvula PCIe bus bridge irukke!
+
+8
+00:00:47,822 --> 00:00:59,032
+Karthik: PC-la 8GB to 24GB VRAM cards! Keela 8GB bar red aaguthu — PCIe vazhiyaa split panni crash illaama stream pannanum!
+
+9
+00:00:59,152 --> 00:01:05,730
+Arjun: Oho, memory rebuild-ey ivlo periya engine work-aa! Next technical issue enna?
+
+10
+00:01:06,500 --> 00:01:12,133
+Arjun: Sila PC games launch day-la freeze aaguthe — adhaan Shader Stutter-aa?
+
+11
+00:01:12,253 --> 00:01:20,114
+Karthik: Yes! Left PS5 ore AMD RDNA 2 GPU — pre-baked shaders, 0ms stutter! Aana right card —
+
+12
+00:01:20,234 --> 00:01:26,730
+Arjun: Ayyo Nvidia, AMD, Intel 1000+ driver combos-la red graph 85ms spike adikuthu!
+
+13
+00:01:27,250 --> 00:01:35,606
+Karthik: Rockstar Async PSO Shader Cache build pannuvaanga! Ippo keela green graph line paaru!
+
+14
+00:01:35,726 --> 00:01:41,800
+Arjun: Sema! Red spike mothama maranju 60 FPS line keela 8.4ms flat-aa oduthu da!
+
+15
+00:01:41,920 --> 00:01:48,450
+Karthik: Play munnaadiye shaders cache aagidum! Aduthu 200GB storage paakalam!
+
+16
+00:01:49,220 --> 00:01:56,374
+Arjun: 200GB+ Vice City speed driving-la pop-in illaama eppadi load aaguthu?
+
+17
+00:01:56,494 --> 00:02:07,179
+Karthik: PC-la Windows DirectStorage API! NVMe SSD lerndhu CPU bypass panni fast GPU decompression aaguthu!
+
+18
+00:02:07,299 --> 00:02:11,910
+Arjun: Adhaana fast chase-la kooda textures instant pop-in illaama load aaguthu!
+
+19
+00:02:12,430 --> 00:02:19,850
+Karthik: Ippo keela CPU Scheduler paaru! Console 7 cores-la mattum traffic AI & Euphoria physics odum!
+
+20
+00:02:19,970 --> 00:02:25,924
+Arjun: Appo en 24-core PC-la P-core E-core ellaam waste aagama full power tharumaa da?
+
+21
+00:02:26,044 --> 00:02:34,720
+Karthik: Kandippa! 4 to 24+ hybrid threads balance aaga job queue rewrite pannuvaanga — next features!
+
+22
+00:02:35,490 --> 00:02:41,682
+Arjun: Appo ivlo hard work panni varra PC version features-layum vera level-la irukkumaa da?
+
+23
+00:02:41,802 --> 00:02:54,653
+Karthik: 100%! Top box paaru — console 16:9 mattum; PC 21:9 ultrawide HUD stretch aagama projection matrix maathuvaanga!
+
+24
+00:02:54,773 --> 00:03:01,520
+Arjun: Wow! Bottom left-la Nvidia DLSS Frame Gen, AMD FSR 3 & Ultra DXR Ray Tracing irukke!
+
+25
+00:03:01,640 --> 00:03:14,006
+Karthik: Right purple box: Raw mouse aim, BattlEye & 30 to 144+ FPS dt-safe physics math decoupling!
+
+26
+00:03:14,126 --> 00:03:21,220
+Arjun: Super da — verum port illa, next-gen engine upgrade! Sari ippo PC gamers enna pannanum?
+
+27
+00:03:21,990 --> 00:03:31,491
+Karthik: Rule 1: Official Rockstar, Steam, Epic mattum — zero fake EXEs!
+
+28
+00:03:31,611 --> 00:03:40,151
+Arjun: Rule 2 useful — old HDD vendaam, fast PCIe 4.0 NVMe SSD & 200GB+ space ready pannanum!
+
+29
+00:03:40,271 --> 00:03:49,920
+Karthik: Rule 3: Clean DX12 port vara Q1 2027 official news vara porumaiyaa wait pannunga!
+
+30
+00:03:50,440 --> 00:03:56,939
+Arjun: Machan keela violet box paaru! 30 vs 144 FPS speed drift next math episode-la sollu!
+
+31
+00:03:57,059 --> 00:04:05,550
+Karthik: Done da! Ep.1 & Ep.2 paarunga — Subscribe BuildInTamil Studio & comment next topic!
