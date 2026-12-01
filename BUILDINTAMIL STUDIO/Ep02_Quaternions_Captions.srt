@@ -1,0 +1,47 @@
+1
+00:00:00,200 --> 00:00:07,500
+When you fly a 3D jet using simple X, Y, Z angles, everything feels normal—until you pull the nose straight up to ninety degrees.
+
+2
+00:00:08,100 --> 00:00:18,500
+Watch what breaks. The green Yaw ring and blue Roll ring collapse together—turning left or rolling does the exact same spin. That is Gimbal Lock!
+
+3
+00:00:19,200 --> 00:00:29,500
+Flip one switch to Quaternions, and all three local rotations unlock instantly. Here is why it happens, and how four simple numbers fix it forever.
+
+4
+00:00:30,200 --> 00:00:54,000
+Why did those rings collide? Because Euler angles run one after another in a parent-child chain. Outer Yaw carries Pitch, and Pitch carries Roll inside it.
+
+5
+00:00:55,000 --> 00:01:44,000
+When Pitch reaches ninety degrees, the inner blue ring folds flat on top of the green ring. You physically lose an entire axis of freedom until you pitch back out!
+
+6
+00:01:45,200 --> 00:02:59,000
+The fix? Delete the three nested rings completely. Drive a single golden skewer axis straight through your spaceship and twist around it by angle theta. Tilt that skewer anywhere in 3D space—with no parent rings, nothing can ever lock.
+
+7
+00:03:00,200 --> 00:03:44,000
+So why do game engines store four numbers: X, Y, Z, and W? Forget 4D geometry! X, Y, and Z simply store the skewer direction, while W stores cosine of half the twist angle.
+
+8
+00:03:45,000 --> 00:04:14,000
+Watch W glide from plus one at zero degrees, down to zero at one hundred eighty degrees, and minus one at three hundred sixty degrees. XYZ is the skewer; W is just the twist dial.
+
+9
+00:04:15,200 --> 00:04:59,000
+Now look at camera rotation. If you linearly interpolate Euler angles from minus one fifty-five to plus one fifty-five, your ship swings wildly three hundred ten degrees the wrong way around!
+
+10
+00:05:00,200 --> 00:05:44,000
+Switch to Quaternion Slerp, and it automatically flips the sign for the shortest great-circle path—gliding cleanly fifty degrees right to your target with zero camera wobble.
+
+11
+00:05:45,200 --> 00:06:11,500
+Here is the golden rule in Unity or Unreal: store and multiply rotations as Quaternions under the hood, show X-Y-Z in the Inspector for humans, and always blend using Slerp.
+
+12
+00:06:12,200 --> 00:06:29,200
+Coming in Episode Three: why the exact same movement code runs at different speeds on thirty hertz laptops versus one-forty-four hertz monitors! Subscribe to BuildInTamil Studio to catch it.

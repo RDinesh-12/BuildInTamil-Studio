@@ -1,0 +1,23 @@
+1
+00:00:00,000 --> 00:00:07,829
+Arjun: Dei! Enemy-a right side paaka camera thirupinen — edhukku da screen thalaikeezha 300° suthudhu?!
+
+2
+00:00:07,929 --> 00:00:15,080
+Karthik: Classic beginner trap da! 180° boundary thaandina Euler Lerp suthi valaichu long way pogum!
+
+3
+00:00:15,180 --> 00:00:19,900
+Arjun: Yei! Pakkathulathaana irukku! Verum 50° thaane — yen suthi pogudhu?
+
+4
+00:00:20,000 --> 00:00:29,070
+Karthik: Euler-ku -155° lerndhu +155° vara number-a step-by-step count panna thaan theriyum — 310° wild loop!
+
+5
+00:00:29,170 --> 00:00:35,986
+Arjun: Oh! Adhaan Unity, Unreal ellaam Quaternion.Slerp use pannudha — butter smooth shortest arc!
+
+6
+00:00:36,086 --> 00:00:44,300
+Karthik: Yes da! Code-la Quaternion, Inspector-la Euler! Full Ep.2 video pinned comment-la irukku, watch now!

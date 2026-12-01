@@ -1,0 +1,23 @@
+1
+00:00:00,000 --> 00:00:09,049
+Arjun: Dei Karthik! Space shooter-la jet-a nera mela 90° thirupina, steering yen da lock aaguthu?!
+
+2
+00:00:09,149 --> 00:00:15,630
+Karthik: Nee game-la XYZ Euler angles use panra da! Adhaan 3D-la famous Gimbal Lock!
+
+3
+00:00:15,730 --> 00:00:21,139
+Arjun: Dei summa number thaana da, idhula eppadi oru steering direction kaanama pogum?
+
+4
+00:00:21,239 --> 00:00:30,540
+Karthik: Inga paaru — Yaw, Pitch, Roll moonum parent-child rings! Pitch 90 aanathum blue & green flat-aa overlap aagidum!
+
+5
+00:00:30,640 --> 00:00:36,695
+Arjun: Aaha! Appo moonu ring-a thooki pottutu ore oru golden skewer podanuma da?
+
+6
+00:00:36,795 --> 00:00:45,360
+Karthik: Correct da! Adhaan Quaternion (x,y,z,w)! Zero lock! Full visual Ep.2 video pinned comment-la irukku, paaru!

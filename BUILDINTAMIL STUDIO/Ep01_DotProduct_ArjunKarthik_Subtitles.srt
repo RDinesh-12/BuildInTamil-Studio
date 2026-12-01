@@ -1,0 +1,91 @@
+1
+00:00:00,200 --> 00:00:12,145
+Arjun: Dei Karthik! Stealth game-la guard pinnaadi ponalum, circle alarm eppovume enna catch pannuthe?!
+
+2
+00:00:12,265 --> 00:00:29,380
+Karthik: Beginner distance circle bug da! Dot Product cone on pannu — pinnaadi safe, munnaadi SPOTTED!
+
+3
+00:00:30,200 --> 00:00:40,301
+Arjun: Dot Product-na scary textbook algebra thaane? Edhukku game-la podureenga?
+
+4
+00:00:40,421 --> 00:00:57,380
+Karthik: Maths marandhudu! Cyan A & Yellow B paarunga: 90°-la overlap illa, alignment score = 0!
+
+5
+00:00:58,000 --> 00:01:20,251
+Karthik: Yellow B 180° opposite pona score -1! Thirumbi 270° thaandi same direction vandha +1!
+
+6
+00:01:20,371 --> 00:01:36,550
+Arjun: Oho! +1 same direction, 0 at 90°, -1 opposite — alignment meter maariya?!
+
+7
+00:01:36,670 --> 00:01:44,380
+Karthik: Exact-aa! Idhudhaan Dot Product intuition!
+
+8
+00:01:45,200 --> 00:01:54,337
+Arjun: Aana yen idhu +1 lerndhu -1 vara azhagaa maaruthu?
+
+9
+00:01:54,457 --> 00:02:24,380
+Karthik: Mela bright flashlight Cyan A mela adikkuthu! Yellow B shadow +1 to 0 (at 90°), pinnaadi negative!
+
+10
+00:02:25,000 --> 00:02:39,102
+Arjun: Hey alert! Vector B 1.65x aana shadow +1 thaandi guard logic break aaguthe!
+
+11
+00:02:39,222 --> 00:02:59,380
+Karthik: Classic trap! Always call .normalized (length = 1) — shadow -1 to +1 lock aayiduchu!
+
+12
+00:03:00,200 --> 00:03:14,940
+Arjun: Code-la angle-ku sin() cos() function potta game slow aagaadha da?
+
+13
+00:03:15,060 --> 00:03:44,660
+Karthik: Zero sin/cos! a.b = ax*bx + ay*by! Bottom cyan & amber bars slide aaguthu paaru!
+
+14
+00:03:44,780 --> 00:04:05,386
+Arjun: Wow! 90°-la -0.48 + 0.48 = 0! Verum 2 multiplies & 1 add!
+
+15
+00:04:05,506 --> 00:04:14,380
+Karthik: Adhaan GPUs per frame million times idha run pannuthu!
+
+16
+00:04:15,200 --> 00:04:25,506
+Arjun: Seri, ore formula 3 game genres-la eppadi work aaguthu?
+
+17
+00:04:25,626 --> 00:05:16,203
+Karthik: 1. Stealth AI vision cone! 2. 3D Sunlight Shaders (pixel Normal dot Sun = bright vs shadow)!
+
+18
+00:05:16,323 --> 00:05:24,380
+Arjun: Stealth-um 3D lighting-um ore code-aa?!
+
+19
+00:05:25,000 --> 00:05:56,962
+Karthik: 3. Racing UI: dot below 0 means WRONG WAY! Turn forward -> boost ready!
+
+20
+00:05:57,082 --> 00:05:59,380
+Arjun: Semma smart da!
+
+21
+00:06:00,200 --> 00:06:16,754
+Arjun: Guard live sweep panraan paaru — blind spot-la pinnaadi olinju odi... Gold Star thottutom!
+
+22
+00:06:16,874 --> 00:06:27,380
+Karthik: Mission complete! 1 line Dot Product vechu full stealth clear!
+
+23
+00:06:28,000 --> 00:06:44,380
+Karthik: Next episode-la wall bounce & smooth slide paakalam! Subscribe to BuildInTamil Studio!

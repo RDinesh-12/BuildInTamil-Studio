@@ -1,0 +1,99 @@
+1
+00:00:00,200 --> 00:00:12,563
+Arjun: Dei Karthik! Space jet-a nera mela 90° thookuna, rudder & roll ore maari suthi control lock aaguthe!
+
+2
+00:00:12,683 --> 00:00:29,380
+Karthik: Adhaan Euler Gimbal Lock! Quaternion on panna 90°-layum controls unlock aaguthu! Textbook maths illaama decode pannalam!
+
+3
+00:00:30,200 --> 00:00:38,082
+Arjun: Dei verum X, Y, Z numbers thaane, idhula eppadi oru steering direction kaanama pogum?
+
+4
+00:00:38,202 --> 00:00:54,380
+Karthik: Parent-to-Child Chain thaan kaaranam! Outer Green -> Red Pitch -> Inner Blue Roll — oru ring suthuna ulla irukura ellaam suthum!
+
+5
+00:00:55,000 --> 00:01:10,242
+Karthik: Middle Red ring 90° pona udane Blue ring veli Green ring melaye flat-aa fold aagiduchu!
+
+6
+00:01:10,362 --> 00:01:20,727
+Arjun: Aiyaiyo! Overlap 100% kaatuthu! Rendu arrows-um ore line aagiduchae!
+
+7
+00:01:20,847 --> 00:01:38,650
+Karthik: 2D lock aayitom! Pitch 15° keela erakkunathum Blue ring pirinji 3rd axis thirumba varuthu!
+
+8
+00:01:38,770 --> 00:01:44,380
+Arjun: Oho! Appo indha nested ring chain-e dhaan bug-aa!
+
+9
+00:01:45,200 --> 00:02:06,227
+Karthik: Moonu rings delete pannuvom! Euler Rotation Theorem: 3D rotation-ku ore oru Golden Skewer stick podhum!
+
+10
+00:02:06,347 --> 00:02:19,380
+Arjun: Wow! Rings-e illa! Barbecue stick maari golden skewer u vazhiyaa ship 360° smooth-aa suthuthu!
+
+11
+00:02:20,000 --> 00:02:34,569
+Karthik: Skewer stick-a 3D space-la enga venaalum tilt pannunga — sideways, diagonal, upside down — zero jerk!
+
+12
+00:02:34,689 --> 00:02:50,863
+Arjun: Zero Gimbal Lock! Aana verum axis + angle podhumna, Unity yen 4 numbers kaatuthu?
+
+13
+00:02:50,983 --> 00:02:59,380
+Karthik: Super kelvi! Andha 4 numbers ragasiyam ippo open pannalam!
+
+14
+00:03:00,200 --> 00:03:15,020
+Arjun: Quaternion-na 4D hyper-sphere nu padichu mandai kaanjiduchu da — nijamave avlo kashtamaa?
+
+15
+00:03:15,140 --> 00:03:44,767
+Karthik: Summa bayam kaattuvaanga! (x,y,z) = skewer direction; w = cos(theta/2) = Twist Dial! 4 live bars slide aaguthu paaru!
+
+16
+00:03:44,887 --> 00:03:57,839
+Arjun: Hey, amber w bar paaru: 0°-la +1, 180°-la 0, 360°-la -1 aaguthu!
+
+17
+00:03:57,959 --> 00:04:14,380
+Karthik: Double-cover magic (+q & -q = same pose)! Idhu camera bug-a eppadi save pannuthu paaru!
+
+18
+00:04:15,200 --> 00:04:34,753
+Arjun: Enemy pakkathulaye 50°-la irukkaan — camera thirupina screen 310° thalaikeezhaa suthuthu!
+
+19
+00:04:34,873 --> 00:04:59,380
+Karthik: Target -155° to +155° Euler Lerp count pannumbodhu 50° gap pogaama zero vazhiyaa 310° loop adikkuthu!
+
+20
+00:05:00,200 --> 00:05:19,536
+Karthik: Quaternion.Slerp podu! Screen green aagi clean-aa 50° shortest arc-la glide aaguthu paaru!
+
+21
+00:05:19,656 --> 00:05:32,856
+Arjun: Dei wait! Slerp eppadi short path edukuthu... Episode 1 Dot Product check pannuthaa?!
+
+22
+00:05:32,976 --> 00:05:44,380
+Karthik: Bingo! Dot negative irundha sign flip panni eppovume shortest path edukkum!
+
+23
+00:05:45,200 --> 00:06:05,359
+Karthik: 3 Golden Rules: Code-la Quaternions store/multiply, AngleAxis spin, Slerp blend; XYZ in Inspector only!
+
+24
+00:06:05,479 --> 00:06:18,510
+Arjun: Hey screen-la paaru: 30 FPS-la slow-aavum 144 FPS-la fast-aavum ore code oduthe, idhenna pudhu bug?
+
+25
+00:06:18,630 --> 00:06:29,080
+Karthik: Adhaan Episode 3 secret! Subscribe panni ready-aa irunga — next video-la solve pannalam!

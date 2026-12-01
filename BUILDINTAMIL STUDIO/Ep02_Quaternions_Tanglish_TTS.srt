@@ -1,0 +1,35 @@
+1
+00:00:00,200 --> 00:00:29,500
+Imagine பண்ணுங்க — Unity-ல X, Y, Z Euler angles போட்டு ஒரு 3D space jet fly பண்றீங்க! Nose-அ நேரா மேல 90 degrees தூக்கினதும், Green Yaw-உம் Blue Roll-உம் overlap ஆகி ஒரே மாதிரி சுத்துது — இதான் Gimbal Lock! ஆனா ஒரே switch-ல Quaternion on பண்ணுங்க: மூணு controls-உம் unlock ஆகுது! Textbook maths இல்லாம இத இன்னைக்கு visual-ஆ பாக்கலாம்!
+
+2
+00:00:30,200 --> 00:00:54,500
+First question — வெறும் X, Y, Z numbers தானே, இதுல ஏன் steering lock ஆகணும்? Reason: Parent-to-Child Chain! Computer rotations-அ ஒண்ணுக்கு அப்புறம் ஒண்ணா பண்ணும். Outer Green ring மேல Middle Red ring, அதுக்குள்ள Inner Blue ring தொங்கிட்டு இருக்கு!
+
+3
+00:00:55,000 --> 00:01:44,500
+இப்போ தான் trap-ஏ நடக்குது! Middle Red ring-அ 90 degrees மேல tilt பண்றோம் — உள்ள vertical-ஆ இருந்த Blue ring, வெளி Green ring மேலயே flat-ஆ fold ஆயிடுச்சு! Right meter-ல Overlap 100 percent காட்டுது பாருங்க! ரெண்டு arrows-உம் ஒரே axis-ல மாட்டி 2D-யா lock ஆயிடுச்சு. <short pause> இப்போ Pitch-அ 15 degrees கீழ இறக்கினதும் blue ring பிரிஞ்சு 3rd axis திரும்ப வருது! So bug engine-ல இல்ல — இந்த nested ring chain தான் தப்பு!
+
+4
+00:01:45,200 --> 00:02:19,500
+இந்த மூணு rings-அயும் delete பண்ணிடுங்க! Euler's Rotation Theorem என்ன சொல்லுதுன்னா: 3D-ல எந்த angle-க்கு போகணும்னாலும் 3 rings தேவையில்ல! ஒரே ஒரு golden skewer குச்சிய jet நடுவுல சொருகி, theta angle-க்கு twist பண்ணா போதும்! பாருங்க — rings-ஏ இல்ல, golden skewer u வழியா ship smooth-ஆ 360 degrees சுத்துது!
+
+5
+00:02:20,000 --> 00:02:59,500
+இப்போ இந்த skewer stick-அ 3D space-ல எங்க வேணாலும் tilt பண்றோம் பாருங்க — side-ல, மேல, தலைகீழா — ஆனா எப்பவுமே smooth! Right-side vector u live-ஆ மாறுது, ஒரு jerk கூட இல்ல! ஏன்னா இங்க outer ring, inner ring-னு hierarchy-யே கிடையாது! இதான் Axis-Angle secret... ஆனா game engines இத ஏன் 4 numbers-ஆ store பண்ணுது?
+
+6
+00:03:00,200 --> 00:04:14,500
+Quaternion-னா 4D hyper-sphere-னு பயப்படாதீங்க! இந்த 4 numbers நம்ம golden skewer data-வ தான் pack பண்ணிருக்கு. First மூணு numbers x, y, z — skewer எந்த 3D direction-ல point பண்ணுதுன்னு காட்டுது. நாலாவது number w தான் Twist Dial — cos of theta by 2! Purple jet சுத்தும்போது அந்த 4 live bars-அ பாருங்க — zero 4D guesswork! <short pause> இப்போ w bar-அ மட்டும் பாருங்க: 0 degrees-ல w plus 1, 180 degrees-ல w exact 0, 360 degrees-ல w minus 1! அதாவது plus q-வும் minus q-வும் physical-ஆ ஒரே rotation தான்! இது அடுத்த bug-அ எப்படி solve பண்ணுதுன்னு பாருங்க!
+
+7
+00:04:15,200 --> 00:04:59,500
+Real games-ல வர்ற இன்னொரு classic bug பாருங்க! Enemy பக்கத்துலயே 50 degrees தூரத்துல நிக்கிறான் — start yaw minus 155, target yaw plus 155! ஆனா normal Euler Lerp code போட்டா, ship short path போகாம minus 155-ல இருந்து zero வழியா plus 155 வரைக்கும் 310 degrees சுத்தி போகுது! Red trail பாருங்க — player camera தலைகீழா சுத்துற glitch இதான்!
+
+8
+00:05:00,200 --> 00:05:44,500
+இப்போ ஒரே line code Quaternion.Slerp-க்கு மாத்துங்க! Screen emerald-ஆ மாறிடுச்சு! அந்த 310 degree wobble காணாம போய், ship clean-ஆ 50 degrees shortest arc-ல direct-ஆ target-க்கு glide ஆகுது! Internally Unity ரெண்டு Quaternions-ஓட Dot Product check பண்ணி, negative இருந்தா automatic-ஆ flip பண்ணி shortest path எடுக்கும்! Episode 1 Dot Product இங்க தான் hidden hero!
+
+9
+00:05:45,200 --> 00:06:29,200
+Golden Cheat Sheet! Code-ல எப்பவுமே rotations-அ Quaternions-ஆவே store & multiply பண்ணுங்க, AngleAxis-ல spin பண்ணுங்க, Slerp-ல blend பண்ணுங்க! Inspector-ல காட்டுற X-Y-Z வெறும் humans படிக்க மட்டும் தான். <short pause> அடுத்த Episode 3-ல: ஒரே code 30 FPS-ல slow-ஆவும் 144 FPS monitor-ல fast-ஆவும் ஏன் ஓடுதுன்னு பாக்கலாம்! BuildInTamil Studio-க்கு subscribe பண்ணுங்க!

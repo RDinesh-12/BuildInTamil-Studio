@@ -1,0 +1,35 @@
+1
+00:00:00,200 --> 00:00:29,500
+Imagine pannunga — Unity-la X, Y, Z Euler angles pottu space jet fly panreenga! 90° thookunathum Green Yaw & Blue Roll overlap aagi lock aaguthu — adhaan Gimbal Lock! Ore switch-la Quaternion on pannunga: moonu controls unlock aaguthu!
+
+2
+00:00:30,200 --> 00:00:54,500
+First question: verum X, Y, Z numbers thaane, yen steering lock aaganum? Reason: Parent-to-Child Chain! Outer Green Yaw -> Middle Red Pitch -> Inner Blue Roll onnukulla onnu attach aagirukkum.
+
+3
+00:00:55,000 --> 00:01:44,500
+Middle Red ring-a 90° tilt panrom — inner Blue ring, Green ring melaye flat-aa paduthuduchu (Overlap 100% — 2D lock!). Pitch 15° keela erakkuna thirumba 3rd axis varuthu. Nested ring chain thaan bug!
+
+4
+00:01:45,200 --> 00:02:19,500
+Moonu rings-ayum delete pannunga! Euler's Rotation Theorem: 3D-la rotate panna ore oru Golden Skewer 'u' jet naduvula sorugi theta angle twist panna podhum!
+
+5
+00:02:20,000 --> 00:02:59,500
+Skewer stick-a 3D space-la enga venaalum tilt pannunga — sideways, up, upside-down — eppovume smooth! No parent-child rings, so zero Gimbal Lock!
+
+6
+00:03:00,200 --> 00:04:14,500
+Quaternion (x, y, z, w)-la 4D guesswork vendam! (x, y, z) = skewer aim; w = cos(theta/2) = Twist Dial! 0°-la w=+1, 180°-la w=0, 360°-la w=-1 (+q & -q ore pose = double-cover!).
+
+7
+00:04:15,200 --> 00:04:59,500
+Classic Camera Bug: Enemy 50° pakkathula irukkaan (-155° to +155°). Aana Euler Lerp zero vazhiyaa 310° periya red loop suthikittu poguthu — dizzy camera spin!
+
+8
+00:05:00,200 --> 00:05:44,500
+Quaternion.Slerp-ku switch pannunga! Clean 50° shortest arc glide! Internally Dot Product check panni automatic-aa sign flip eduthu shortest path kaatum!
+
+9
+00:05:45,200 --> 00:06:29,200
+Golden Rules: Store Quaternions in code, AngleAxis spin, Slerp blend; XYZ only in Inspector! Ep.3 Teaser: Why same Lerp code drifts at 30 FPS vs 144 FPS? Subscribe to BuildInTamil Studio!

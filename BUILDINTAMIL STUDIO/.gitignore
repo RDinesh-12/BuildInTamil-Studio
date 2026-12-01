@@ -1,0 +1,7 @@
+node_modules/
+.vite/
+dist/
+
+# Media Files
+*.mp4
+*.wav

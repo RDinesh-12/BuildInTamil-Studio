@@ -1,0 +1,19 @@
+1
+00:00:00,000 --> 00:00:06,304
+Arjun: Dei machaan! Guard pinnadi thaane ponen... pinnadi kannu vachirukaana?!
+
+2
+00:00:06,404 --> 00:00:12,010
+Karthik: Adhu AI smart illa da! Un developer friend pannina beginner mistake!
+
+3
+00:00:12,110 --> 00:00:23,928
+Karthik: Circle check-na enga ninnalum maattipa! Dot Product potta: Front vs Back instant-aa theriyum!
+
+4
+00:00:24,028 --> 00:00:26,220
+Arjun: Adengappa! Ore oru multiplication-laya?!
+
+5
+00:00:26,320 --> 00:00:37,330
+Karthik: Stealth, 3D Sunlight, Wrong-Way UI — ellame same formula! Full Ep.1 below!

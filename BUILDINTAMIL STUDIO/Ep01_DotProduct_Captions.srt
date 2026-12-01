@@ -1,0 +1,87 @@
+1
+00:00:00,200 --> 00:00:06,500
+In almost every game, beginners detect players using simple distance: are you inside this circle?
+
+2
+00:00:07,100 --> 00:00:13,500
+Watch what breaks. Sneak right behind the guard's back—and the circle alarm STILL catches you.
+
+3
+00:00:14,100 --> 00:00:22,000
+Now flip one switch to a Dot Product cone. Walk the exact same path behind him—completely invisible.
+
+4
+00:00:22,600 --> 00:00:29,500
+Step into his front cone, and you're spotted. One tiny math trick fixes stealth, lighting, and racing games.
+
+5
+00:00:30,200 --> 00:00:41,500
+Forget scary textbook equations for a minute. Strip away the game art and look at just two arrows: Cyan A and Yellow B.
+
+6
+00:00:42,200 --> 00:00:57,200
+Watch the score at the top right as Yellow B rotates upward. At ninety degrees, there is zero overlap between them—the alignment score hits exactly zero.
+
+7
+00:00:58,200 --> 00:01:13,200
+Keep turning until B points in the exact opposite direction, at one hundred eighty degrees. Now the score bottoms out at minus one.
+
+8
+00:01:14,200 --> 00:01:31,200
+As we sweep all the way around past two hundred seventy degrees, notice it crosses zero again, before returning to plus one when both arrows match.
+
+9
+00:01:32,200 --> 00:01:44,200
+That is the entire intuition: Dot Product is simply an alignment meter from plus one, same way, to minus one, opposite.
+
+10
+00:01:45,200 --> 00:02:04,200
+But why does it behave like this? Picture a bright flashlight shining straight down onto Cyan A. As Yellow B leans above it, those light rays cast a glowing shadow right onto A's line.
+
+11
+00:02:05,200 --> 00:02:24,200
+Rotate past ninety degrees and the shadow shrinks down to a single point—zero. Keep going, and the shadow flips backward into negative territory.
+
+12
+00:02:25,200 --> 00:02:42,200
+Here is the classic game-dev trap! Stretch vector B to 1.65 times longer, and the shadow shoots past plus one—completely breaking your stealth threshold!
+
+13
+00:02:43,200 --> 00:02:59,200
+The fix? Always call .normalized so vector B keeps a length of one. Instantly, the shadow locks cleanly back between minus one and plus one.
+
+14
+00:03:00,200 --> 00:03:17,200
+Now here is why game engines love this math. Put Cyan A at (0.8, 0.6) on the grid. You don't need angles at all—just X and Y coordinates.
+
+15
+00:03:18,200 --> 00:03:44,200
+Multiply the matching X numbers together, multiply the Y numbers together, and add those two bars. Watch the cyan and amber bars slide and combine in real time into the exact same shadow number.
+
+16
+00:03:45,200 --> 00:04:01,200
+Look at this magic check at ninety degrees: -0.48 + 0.48 cancels out to exactly zero!
+
+17
+00:04:02,200 --> 00:04:14,200
+Two multiplications and one addition. Zero slow sine or cosine calls—that's why GPUs run it millions of times per frame.
+
+18
+00:04:15,200 --> 00:04:49,200
+Now let's drop this exact formula into three completely different game genres. First: Stealth AI. Compare the dot product of the guard's forward direction and the player direction against cos(FOV/2). As the cone widens or narrows, detection updates instantly in one line.
+
+19
+00:04:50,200 --> 00:05:24,200
+Second: 3D lighting shaders. Every pixel on this sphere checks the dot product between its surface normal N and the sun direction L. When they face each other, brightness approaches 100%. Clamp negatives to zero, and the back becomes smooth night shadow.
+
+20
+00:05:25,200 --> 00:05:59,200
+Third: racing games. Compare the car's forward vector against the track direction. Drift sideways and the score stays positive. Spin around past ninety degrees so the dot product drops below zero, and the UI flashes Wrong Way! Turn back forward, and boost is ready again.
+
+21
+00:06:00,200 --> 00:06:27,200
+Here it is live in action. Our guard sweeps his vision cone left and right while the player hugs the blind spot behind him, keeping the dot product safely below the threshold all the way to the gold goal star. Mission complete!
+
+22
+00:06:28,200 --> 00:06:44,500
+Coming in Episode Two: how this exact same Dot Product lets bullets ricochet cleanly off angled walls and helps characters slide smoothly instead of getting stuck. Subscribe to BuildInTamil Studio, and drop your questions below!

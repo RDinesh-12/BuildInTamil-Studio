@@ -1,0 +1,27 @@
+1
+00:00:00,000 --> 00:00:08,238
+Arjun: Dei! Indha sin, cos theta-laam school-ku apparam life-la enga da use aagapoguthu?!
+
+2
+00:00:08,338 --> 00:00:15,650
+Karthik: Appadi ninaichiya? Nee dhinamum games-la vilayaadrathu idhuthaan hero da!
+
+3
+00:00:15,750 --> 00:00:26,275
+Karthik: Textbook marandhudu! Flashlight adicha varra SHADOW-thaan Dot Product (+1, 0, -1)!
+
+4
+00:00:26,375 --> 00:00:28,830
+Arjun: Oho... sari idhu real game-la enga work aaguthu?!
+
+5
+00:00:28,930 --> 00:00:36,790
+Karthik: Racing Wrong Way, 3D Sunlight Shadows, Stealth Vision — ellame ore cos(θ) Dot Product!
+
+6
+00:00:36,890 --> 00:00:40,873
+Arjun: Ayyayyo... inime math class-a miss panna maatten pola!
+
+7
+00:00:40,973 --> 00:00:45,850
+Karthik: Full 6-min visual video keezha Related Video-la irukku — Subscribe!
