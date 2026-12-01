@@ -1,0 +1,71 @@
+1
+00:00:00,200 --> 00:00:12,099
+Arjun: Machan! GTA 6 aaduna PS5 & Xbox overheat aaguthaam — repair shops closed-aa?!
+
+2
+00:00:12,219 --> 00:00:22,631
+Karthik: Relax! Modibox repair center-la PS5/Xbox surge aagi 2027 vara backlog ponadhu unmaithaan!
+
+3
+00:00:22,751 --> 00:00:30,873
+Arjun: Ayyo keela meter paaru — GTA 6 mattum yen 270W+ izhukuthu?
+
+4
+00:00:30,993 --> 00:00:44,380
+Karthik: GTA 6 hardware kedukkala — 270W RT heat old dust & wear expose pannuthu!
+
+5
+00:00:45,200 --> 00:00:54,355
+Arjun: Mela 72C smooth kaatuthu — keela yen 105C hotspot nu red aaguthu?
+
+6
+00:00:54,475 --> 00:01:11,380
+Karthik: Aging PS5 liquid metal shift aagi dry spot vizhuntha 105C trip & SSD error varum!
+
+7
+00:01:12,000 --> 00:01:21,811
+Arjun: Appo liquid metal illaadha Xbox Series X|S-la kooda repairs yen sudden-aa yerichu?
+
+8
+00:01:21,931 --> 00:01:39,380
+Karthik: Month-ku 10 vandha Xbox cases ippo daily flood! Dust vents & PSU thermal stress-aala boot loop aaguthu!
+
+9
+00:01:40,200 --> 00:01:49,215
+Arjun: Machan innoru crazy news! 15yo paiyan Xbox leak vachu GTA 6 PC port pannitaanaa — unmaiyaa?
+
+10
+00:01:49,335 --> 00:02:08,380
+Karthik: Cyberleek leak vachu NotRexed (15yo) Project Leonida pottaan — Take-Two DMCA-la 3,000+ forks & 180K Discord wiped!
+
+11
+00:02:09,000 --> 00:02:16,938
+Arjun: Acho! Appo school & pressure-naala andha paiyan total-aa quit pannitaanaa?
+
+12
+00:02:17,058 --> 00:02:34,380
+Karthik: Later 'Leonida is not dead' (Linux experiment) sonnaan — aana indha perla varra fake zips malware!
+
+13
+00:02:35,200 --> 00:02:47,324
+Arjun: Patch 1.003.000-la Xbox Quick Resume FPS exploit close pannitaangalaam — enna glitch adhu?
+
+14
+00:02:47,444 --> 00:03:02,380
+Karthik: Quick Resume + 120Hz trick-la 30 FPS unlock aagi animations speed drift aachu — Patch 1.003 closed it!
+
+15
+00:03:03,000 --> 00:03:12,142
+Arjun: 100+ fixes-la Catering Truck duplicate bug & Ch.3 Jason/Lucia swap bug ellaam fixed-aa?
+
+16
+00:03:12,262 --> 00:03:29,380
+Karthik: Yes! Stuck weather storms & FP phone camera lock fixed (1.1-2.3GB). Relaunch game after updating!
+
+17
+00:03:30,200 --> 00:03:42,328
+Arjun: Rear airflow 15cm vidunga, Update 1.003 podunga — machan next Spring Physics video super-aa irukke!
+
+18
+00:03:42,448 --> 00:03:59,080
+Karthik: Next Ep.4: Unity Spring Physics (F = -kx - cv)! Subscribe BuildInTamil Studio!
