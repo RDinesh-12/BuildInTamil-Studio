@@ -1,0 +1,1495 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>BuildInTamil Studio — Live Concept Visualizer & 15s Flow Director</title>
+<style>
+  :root {
+    --bg: #070b12;
+    --bg2: #0d1421;
+    --card: #111a2c;
+    --card2: #0a101b;
+    --border: #1e2d48;
+    --text: #eef4ff;
+    --muted: #8ea3c7;
+    --cyan: #22d3ee;
+    --emerald: #10b981;
+    --amber: #f59e0b;
+    --coral: #f43f5e;
+    --violet: #a855f7;
+    --blue: #38bdf8;
+    --radius: 14px;
+  }
+
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0;
+    padding: 0;
+    background: radial-gradient(circle at 20% 0%, #0d182b 0%, var(--bg) 55%);
+    color: var(--text);
+    font-family: "Segoe UI", system-ui, -apple-system, sans-serif;
+    min-height: 100vh;
+    overflow-x: hidden;
+  }
+
+  .app {
+    max-width: 1540px;
+    margin: 0 auto;
+    padding: 14px 18px 20px;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+
+  body.clean-mode .hide-clean {
+    display: none !important;
+  }
+  body.clean-mode .app {
+    max-width: 1920px;
+    padding: 10px 14px;
+  }
+  body.vertical-frame .stage-wrap {
+    max-width: 540px;
+    margin: 0 auto;
+  }
+
+  /* Header */
+  .topbar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    background: rgba(13, 20, 33, 0.9);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 10px 14px;
+    backdrop-filter: blur(8px);
+  }
+  .brand {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+  .brand-pill {
+    font-size: 11px;
+    font-weight: 800;
+    letter-spacing: 0.08em;
+    padding: 4px 10px;
+    border-radius: 999px;
+    background: rgba(34, 211, 238, 0.14);
+    border: 1px solid rgba(34, 211, 238, 0.45);
+    color: var(--cyan);
+    text-transform: uppercase;
+  }
+  .brand-title {
+    font-size: 16px;
+    font-weight: 700;
+    letter-spacing: -0.01em;
+  }
+
+  .seg-group {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    align-items: center;
+  }
+  .btn {
+    appearance: none;
+    border: 1px solid var(--border);
+    background: var(--card);
+    color: var(--text);
+    padding: 7px 12px;
+    border-radius: 10px;
+    font-size: 12px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: transform 0.12s ease, border-color 0.15s ease, background 0.15s ease;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .btn:hover { border-color: var(--cyan); transform: translateY(-1px); }
+  .btn:active { transform: translateY(0); }
+  .btn.active-ep {
+    background: rgba(16, 185, 129, 0.16);
+    border-color: var(--emerald);
+    color: #a7f3d0;
+  }
+  .btn.active-ep-news {
+    background: rgba(244, 63, 94, 0.16);
+    border-color: var(--coral);
+    color: #fecdd3;
+  }
+  .btn.active-tab {
+    background: rgba(34, 211, 238, 0.16);
+    border-color: var(--cyan);
+    color: var(--cyan);
+  }
+  .btn.primary {
+    background: linear-gradient(135deg, #06b6d4, #10b981);
+    border-color: transparent;
+    color: #031117;
+    font-weight: 800;
+  }
+  .btn.danger {
+    background: rgba(244, 63, 94, 0.16);
+    border-color: var(--coral);
+    color: #fda4af;
+  }
+  .btn.amber {
+    background: rgba(245, 158, 11, 0.16);
+    border-color: var(--amber);
+    color: #fde68a;
+  }
+
+  /* Director 15s Strip */
+  .director-strip {
+    background: var(--bg2);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 10px 14px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+  .director-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+  }
+  .beat-pills {
+    display: flex;
+    gap: 5px;
+    overflow-x: auto;
+    padding-bottom: 4px;
+  }
+  .beat-pills::-webkit-scrollbar { height: 5px; }
+  .beat-pills::-webkit-scrollbar-thumb { background: #263858; border-radius: 4px; }
+  .beat-chip {
+    flex: 0 0 auto;
+    font-size: 11px;
+    font-family: Consolas, monospace;
+    padding: 5px 9px;
+    border-radius: 8px;
+    border: 1px solid var(--border);
+    background: var(--card2);
+    color: var(--muted);
+    cursor: pointer;
+    white-space: nowrap;
+  }
+  .beat-chip.active {
+    background: rgba(168, 85, 247, 0.18);
+    border-color: var(--violet);
+    color: #f3e8ff;
+    font-weight: 700;
+  }
+  .timer-bar-outer {
+    width: 100%;
+    height: 7px;
+    background: #060a11;
+    border-radius: 999px;
+    overflow: hidden;
+    border: 1px solid #172338;
+  }
+  .timer-bar-inner {
+    height: 100%;
+    width: 0%;
+    background: linear-gradient(90deg, var(--cyan), var(--emerald), var(--violet));
+    transition: width 0.08s linear;
+  }
+
+  /* Main Stage Grid */
+  .stage-wrap {
+    display: grid;
+    grid-template-columns: 1fr 370px;
+    gap: 12px;
+    align-items: stretch;
+  }
+  body.clean-mode .stage-wrap,
+  body.vertical-frame .stage-wrap {
+    grid-template-columns: 1fr;
+  }
+  @media (max-width: 1060px) {
+    .stage-wrap { grid-template-columns: 1fr; }
+  }
+
+  .canvas-card {
+    background: var(--bg2);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    position: relative;
+  }
+  .stage-header {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: center;
+    gap: 8px;
+  }
+  .stage-title {
+    font-size: 15px;
+    font-weight: 700;
+    color: var(--text);
+  }
+  .canvas-box {
+    position: relative;
+    width: 100%;
+    height: 500px;
+    border-radius: 12px;
+    overflow: hidden;
+    background: #060911;
+    border: 1px solid #18253b;
+  }
+  body.vertical-frame .canvas-box {
+    height: 620px;
+  }
+  canvas#simCanvas {
+    width: 100%;
+    height: 100%;
+    display: block;
+    cursor: grab;
+  }
+  canvas#simCanvas:active { cursor: grabbing; }
+
+  /* Ep04 Toy Overlay Panel when Lab 4 is active OR subpanel */
+  .toys-grid {
+    display: none;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 10px;
+  }
+  .toys-grid.visible { display: grid; }
+  @media (max-width: 900px) { .toys-grid { grid-template-columns: repeat(2, 1fr); } }
+  .toy-box {
+    background: var(--card2);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 10px;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    gap: 8px;
+    min-height: 125px;
+  }
+  .toy-title {
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+    color: var(--cyan);
+    text-transform: uppercase;
+  }
+  .toy-stage {
+    height: 62px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    position: relative;
+    overflow: hidden;
+    background: #05080f;
+    border-radius: 8px;
+    border: 1px solid #152135;
+  }
+
+  /* Right Controls + Telemetry Sidebar */
+  .sidebar {
+    background: var(--bg2);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 14px;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+  .panel-sec {
+    background: var(--card2);
+    border: 1px solid #1a273e;
+    border-radius: 12px;
+    padding: 11px;
+    display: flex;
+    flex-direction: column;
+    gap: 9px;
+  }
+  .sec-label {
+    font-size: 11px;
+    font-weight: 800;
+    color: var(--muted);
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+  }
+  .slider-row {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+  .slider-head {
+    display: flex;
+    justify-content: space-between;
+    font-size: 12px;
+  }
+  .slider-val {
+    font-family: Consolas, monospace;
+    color: var(--cyan);
+    font-weight: 700;
+  }
+  input[type=range] {
+    width: 100%;
+    accent-color: var(--cyan);
+    cursor: pointer;
+  }
+
+  .kpi-grid {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 8px;
+  }
+  .kpi {
+    background: #070b13;
+    border: 1px solid #172338;
+    border-radius: 9px;
+    padding: 7px 9px;
+  }
+  .kpi-k { font-size: 10px; color: var(--muted); text-transform: uppercase; }
+  .kpi-v { font-size: 15px; font-weight: 800; font-family: Consolas, monospace; margin-top: 2px; }
+
+  .code-box {
+    background: #05080e;
+    border: 1px solid #1b2840;
+    border-radius: 10px;
+    padding: 9px 10px;
+    font-family: Consolas, monospace;
+    font-size: 11px;
+    line-height: 1.45;
+    color: #c8f5e5;
+    white-space: pre-wrap;
+  }
+  .code-hi { color: var(--amber); font-weight: 700; }
+
+  /* Script / Teleprompter Footer */
+  .prompter {
+    background: var(--bg2);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 11px 16px;
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: center;
+    gap: 10px;
+  }
+  .prompter-text {
+    font-size: 15px;
+    line-height: 1.45;
+    flex: 1 1 600px;
+  }
+  .spk-arjun { color: var(--amber); font-weight: 800; }
+  .spk-karthik { color: var(--emerald); font-weight: 800; }
+  .badge-mode {
+    font-size: 11px;
+    font-family: Consolas, monospace;
+    padding: 4px 8px;
+    border-radius: 7px;
+    border: 1px solid rgba(168, 85, 247, 0.5);
+    color: #e9d5ff;
+    background: rgba(168, 85, 247, 0.14);
+  }
+</style>
+</head>
+<body>
+<div class="app">
+
+  <!-- TOP NAVIGATION -->
+  <div class="topbar hide-clean">
+    <div class="brand">
+      <span class="brand-pill">BUILDINTAMIL STUDIO</span>
+      <span class="brand-title">Live Concept Visualizer & 15s Scene Director</span>
+    </div>
+
+    <div class="seg-group">
+      <button class="btn active-ep" id="btnEp04" onclick="switchEpisode('ep04')">Ep.04 • Spring Physics (F = -kx - cv)</button>
+      <button class="btn" id="btnEp03B" onclick="switchEpisode('ep03b')">Ep.03B • GTA 6 Overheat + DMCA + 1.003</button>
+    </div>
+
+    <div class="seg-group">
+      <button class="btn" id="btnRatio" onclick="toggleVertical()">9:16 Preview</button>
+      <button class="btn amber" id="btnClean" onclick="toggleCleanMode()">OBS Clean Record (C)</button>
+    </div>
+  </div>
+
+  <!-- 15-SECOND DIRECTOR BAR -->
+  <div class="director-strip hide-clean">
+    <div class="director-row">
+      <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
+        <button class="btn primary" id="btnPlay15" onclick="toggle15sTimer()">Play 15s Beat (Space)</button>
+        <button class="btn" onclick="stepScene(-1)">Prev (Left)</button>
+        <button class="btn" onclick="stepScene(1)">Next (Right)</button>
+        <span id="clockReadout" style="font-family:Consolas,monospace;font-size:13px;color:var(--cyan);font-weight:700;">S01 • 00.0s / 15.0s</span>
+        <span class="badge-mode" id="captureModeBadge">VISUALIZER + FLOW HYBRID</span>
+      </div>
+      <div class="seg-group" id="labTabs"></div>
+    </div>
+    <div class="timer-bar-outer"><div class="timer-bar-inner" id="timerFill"></div></div>
+    <div class="beat-pills" id="beatPills"></div>
+  </div>
+
+  <!-- MAIN VISUAL STAGE + SIDEBAR -->
+  <div class="stage-wrap">
+    <div class="canvas-card">
+      <div class="stage-header">
+        <div class="stage-title" id="labHeading">1. Flat Linear Lerp vs Juicy Spring Overshoot</div>
+        <div class="seg-group" id="quickStageBtns"></div>
+      </div>
+      <div class="canvas-box">
+        <canvas id="simCanvas"></canvas>
+      </div>
+      <!-- 4 Pro Toys Bar (Shown on Ep04 Lab 4 or Pro Uses Beat) -->
+      <div class="toys-grid" id="toysGrid">
+        <div class="toy-box">
+          <div class="toy-title">1. Jump Land Squash</div>
+          <div class="toy-stage"><div id="toyJumpBox" style="width:36px;height:36px;background:#10b981;border-radius:7px;border:2px solid #a7f3d0;"></div></div>
+          <button class="btn" onclick="triggerToyJump()">Trigger Land Squash</button>
+        </div>
+        <div class="toy-box">
+          <div class="toy-title">2. FPS Recoil (zeta = 1.0)</div>
+          <div class="toy-stage"><div id="toyGun" style="width:68px;height:14px;background:#38bdf8;border-radius:4px;transform-origin:15% 50%;border:1px solid #bae6fd;"></div></div>
+          <button class="btn" onclick="triggerToyRecoil()">Fire Shot (-kx = Zero Wobble)</button>
+        </div>
+        <div class="toy-box">
+          <div class="toy-title">3. Juicy Menu Card (zeta = 0.35)</div>
+          <div class="toy-stage">
+            <div id="toyCard" onmouseenter="hoverToyCard(true)" onmouseleave="hoverToyCard(false)" onclick="toggleToyCard()" style="padding:7px 14px;border-radius:8px;background:#1e293b;border:1px solid #a855f7;color:#f3e8ff;font-size:11px;font-weight:700;cursor:pointer;">HOVER OR TAP</div>
+          </div>
+          <button class="btn" onclick="toggleToyCard()">Pulse Card Bounce</button>
+        </div>
+        <div class="toy-box">
+          <div class="toy-title">4. Ghost Damage HP Trail</div>
+          <div class="toy-stage" style="padding:0 12px;display:block;">
+            <div style="position:relative;height:16px;margin-top:22px;background:#182130;border-radius:99px;overflow:hidden;">
+              <div id="toyHpGhost" style="position:absolute;left:0;top:0;bottom:0;width:100%;background:#f59e0b;border-radius:99px;"></div>
+              <div id="toyHpMain" style="position:absolute;left:0;top:0;bottom:0;width:100%;background:#10b981;border-radius:99px;"></div>
+            </div>
+          </div>
+          <button class="btn danger" onclick="triggerToyDamage()">Deal -28 DMG / Reset</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- SIDEBAR CONTROLS -->
+    <div class="sidebar hide-clean">
+      <div class="panel-sec" id="controlsPanel"></div>
+      <div class="panel-sec">
+        <div class="sec-label">Live Telemetry</div>
+        <div class="kpi-grid" id="kpiGrid"></div>
+      </div>
+      <div class="panel-sec">
+        <div class="sec-label" id="snippetTitle">Live Concept Math / Logic</div>
+        <div class="code-box" id="snippetBox"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- TELEPROMPTER SCRIPT LINE -->
+  <div class="prompter" id="prompterBar">
+    <div class="prompter-text" id="prompterText"></div>
+    <div style="font-size:11px;color:var(--muted);font-family:Consolas,monospace;" id="prompterMeta"></div>
+  </div>
+
+</div>
+
+<script>
+// ===================== REAL SECOND-ORDER SPRING INTEGRATORS =====================
+class SpringFloat {
+  constructor(val = 0, stiffness = 180, zeta = 0.42) {
+    this.x = val;
+    this.v = 0;
+    this.k = stiffness;
+    this.zeta = zeta;
+  }
+  step(target, dt, zeroDamper = false) {
+    const c = zeroDamper ? 0 : 2 * this.zeta * Math.sqrt(Math.max(1, this.k));
+    let rem = Math.min(dt, 0.08);
+    while (rem > 0) {
+      const h = Math.min(rem, 0.004); // 4ms stable substep
+      const a = -this.k * (this.x - target) - c * this.v;
+      this.v += a * h; // Velocity FIRST (Semi-Implicit Euler)
+      this.x += this.v * h; // Position SECOND
+      rem -= h;
+    }
+    return this.x;
+  }
+}
+
+// Precompute step traces cleanly for curve comparisons
+function simulateCurve(k, zeta, totalSec = 2.2, fps = 60, explicit = false) {
+  const dt = 1 / fps;
+  const c = 2 * zeta * Math.sqrt(Math.max(1, k));
+  let x = 0, v = 0;
+  const target = 1.0;
+  const pts = [{ t: 0, x: 0 }];
+  for (let t = dt; t <= totalSec + 1e-6; t += dt) {
+    if (explicit) {
+      const a = -k * (x - target) - c * v;
+      x += v * dt; // Explicit bug: old velocity moves x BEFORE braking
+      v += a * dt;
+    } else {
+      let rem = dt;
+      while (rem > 0) {
+        const h = Math.min(rem, 0.004);
+        const a = -k * (x - target) - c * v;
+        v += a * h;
+        x += v * h;
+        rem -= h;
+      }
+    }
+    pts.push({ t, x: Math.max(-4.5, Math.min(4.5, x)) });
+    if (Math.abs(x) > 4.4) break;
+  }
+  return pts;
+}
+
+// ===================== EPISODE + 15S SCENE REGISTRY =====================
+const EP04_LABS = [
+  { id: "lerp_vs_spring", name: "1. Lerp vs Spring" },
+  { id: "force_lens", name: "2. Forces (-kx - cv)" },
+  { id: "zeta_curves", name: "3. 3 Zeta Modes + c=2z*sqrt(k)" },
+  { id: "euler_toys", name: "4. 30 FPS Euler & 4 Pro Toys" },
+];
+
+const EP03B_LABS = [
+  { id: "ps5_thermal", name: "1. PS5 Liquid Metal 105C" },
+  { id: "xbox_psu", name: "2. Xbox Dust & PSU Loop" },
+  { id: "leonida_dmca", name: "3. Project Leonida DMCA" },
+  { id: "patch_1003", name: "4. Patch 1.003 Quick Resume" },
+];
+
+const EP04_SCENES = [
+  { id: "S01", slot: "00:00-00:15", lab: "lerp_vs_spring", mode: "FLOW 15s + VISUALIZER", spk1: "Arjun: Machan! Celeste UI & jumps ivlo bouncy-aa feel aaguthe — en Unity game mattum dead brick maari irukke!", spk2: "Karthik: Nee linear Lerp podura adhaan problem!", preset: () => { triggerLerpRace(); } },
+  { id: "S02", slot: "00:15-00:30", lab: "lerp_vs_spring", mode: "CONCEPT VISUALIZER", spk1: "Karthik: Flat Lerp last frame-ku munnadiye velocity marandhu dead-aa nikkum. Spring velocity carry panni overshoot tharum!", spk2: "Arjun: Adhaan Game Juice-aa?", preset: () => { triggerLerpRace(); } },
+  { id: "S03", slot: "00:30-00:45", lab: "force_lens", mode: "FLOW 15s + HUD", spk1: "Karthik: Yes! Pro devs use panra secret ore school physics formula: F = -kx - cv! Two forces mattum thaan!", spk2: "Arjun: Inside paakalam!", preset: () => { resetForceRig(1.0); } },
+  { id: "S04", slot: "00:45-01:00", lab: "force_lens", mode: "FLOW MACRO", spk1: "Arjun: Animated cube-a pull panra andha cyan spring arrow -kx enna force?", spk2: "Karthik: Hooke's Law! Distance x adhigamaana pull force tight-aa koodum!", preset: () => { state.ep04.zeroDamper = false; resetForceRig(1.15); } },
+  { id: "S05", slot: "01:00-01:15", lab: "force_lens", mode: "CONCEPT VISUALIZER", spk1: "Karthik: Stiffness k rubber band power maari: k jasthi panna tight snap; k kammi panna soft floating feel!", spk2: "Arjun: Appo amber piston enna pannuthu?", preset: () => { state.ep04.k = 240; resetForceRig(-1.0); } },
+  { id: "S06", slot: "01:15-01:30", lab: "force_lens", mode: "FLOW MACRO", spk1: "Karthik: Car shock absorber oil maari -cv velocity-a oppose panni bounce calm pannum!", spk2: "Arjun: c zero vachaa enna aagum?!", preset: () => { state.ep04.slowMo = true; state.ep04.zeroDamper = false; resetForceRig(1.1); } },
+  { id: "S07", slot: "01:30-01:45", lab: "force_lens", mode: "CONCEPT VISUALIZER", spk1: "Karthik: c = 0 vachaa friction zero — energy escape aagaama infinite-aa aadikitte irukkum!", spk2: "Arjun: Damper thaan stop pannuthaa!", preset: () => { state.ep04.slowMo = false; state.ep04.zeroDamper = true; resetForceRig(0.95); } },
+  { id: "S08", slot: "01:45-02:00", lab: "zeta_curves", mode: "FLOW 15s", spk1: "Arjun: Graph-la red bounce aaguthu, green crisp-aa nikkuthu, cyan yen romba slow-aa varuthu?!", spk2: "Karthik: Same k-la moonu Damping Ratio zeta modes!", preset: () => { state.ep04.zeroDamper = false; state.ep04.zeta = 0.35; state.ep04.curveT = 0; } },
+  { id: "S09", slot: "02:00-02:15", lab: "zeta_curves", mode: "CONCEPT VISUALIZER", spk1: "Karthik: zeta < 1: Bouncy UI & coins! zeta = 1: Zero wobble FPS recoil! zeta > 1: Heavy door drag!", spk2: "Arjun: Guess pannama eppadi tune panradhu?", preset: () => { state.ep04.zeta = 1.00; state.ep04.curveT = 0; } },
+  { id: "S10", slot: "02:15-02:30", lab: "zeta_curves", mode: "FLOW 15s", spk1: "Arjun: Ovvoru time k & c trial-and-error podumbodhu broken feel varuthe!", spk2: "Karthik: Designer formula: c = 2 * zeta * sqrt(k) use pannunga!", preset: () => { state.ep04.k = 180; state.ep04.zeta = 0.45; state.ep04.curveT = 0; } },
+  { id: "S11", slot: "02:30-02:45", lab: "zeta_curves", mode: "CONCEPT VISUALIZER", spk1: "Karthik: Just Stiffness k & Zeta 0.3..1.0 slider vachaa podhum — exact damping c automatic-aa kidaikkum!", spk2: "Arjun: Unity C# code romba perusaa?", preset: () => { state.ep04.k = 210; state.ep04.zeta = 0.32; state.ep04.curveT = 0; } },
+  { id: "S12", slot: "02:45-03:00", lab: "euler_toys", mode: "CONCEPT VISUALIZER", spk1: "Karthik: Verum 10 lines SpringFloat.Step(target, dt): compute c, calc acceleration a, then update v & x!", spk2: "Arjun: Ellaa property-kkum ore code-aa?", preset: () => { state.ep04.lowFps = false; state.ep04.eulerAnimT = 0; } },
+  { id: "S13", slot: "03:00-03:15", lab: "euler_toys", mode: "FLOW 15s", spk1: "Karthik: Yes! Same Step function Float Scale, Vector3 Follow Cam, UI Alpha & Recoil angles-ku apply aagum!", spk2: "Arjun: Wait — 30 FPS-la break aagumaa?!", preset: () => { toggleToyCard(); } },
+  { id: "S14", slot: "03:15-03:30", lab: "euler_toys", mode: "FLOW + VISUALIZER", spk1: "Arjun: Right graph red line yen infinity-ku explode aaguthu?! v & x order maathunaa break aagumaa?!", spk2: "Karthik: Position x FIRST update panna Explode!", preset: () => { state.ep04.lowFps = true; state.ep04.k = 260; state.ep04.eulerAnimT = 0; } },
+  { id: "S15", slot: "03:30-03:45", lab: "euler_toys", mode: "CONCEPT VISUALIZER", spk1: "Karthik: Always Velocity v += a*dt FIRST, next x += v*dt — adhaan Semi-Implicit Euler + 4ms substep!", spk2: "Arjun: Mobile lag aanaalum steady-aa irukkumaa?", preset: () => { state.ep04.lowFps = true; state.ep04.eulerAnimT = 0; } },
+  { id: "S16", slot: "03:45-04:00", lab: "euler_toys", mode: "FLOW 15s", spk1: "Karthik: 15 FPS hitch aanaalum 0.004f substep loop 100% smooth precision kudukkuthu!", spk2: "Arjun: Ippo 4 pro uses paakalam!", preset: () => { triggerToyJump(); } },
+  { id: "S17", slot: "04:00-04:15", lab: "euler_toys", mode: "CONCEPT VISUALIZER", spk1: "Arjun: Jump squash, FPS recoil, UI hover popup, Damage ghost HP trail — ore SpringJuicer.cs script!", spk2: "Karthik: Project folder-la copy-ready irukku!", preset: () => { triggerToyJump(); triggerToyRecoil(); triggerToyDamage(); } },
+  { id: "S18", slot: "04:15-04:30", lab: "euler_toys", mode: "FLOW 15s OUTRO", spk1: "Karthik: Next Episode 5: 500 Enemies lag O(1) Spatial Hash Grid math! BuildInTamil Studio subscribe pannunga!", spk2: "Arjun: Comments-la unga next Unity math topic sollunga!", preset: () => {} },
+];
+
+const EP03B_SCENES = [
+  { id: "S01", slot: "00:00-00:15", lab: "ps5_thermal", mode: "FLOW 15s + HUD", spk1: "Arjun: Machan! GTA 6 aaduna PS5 & Xbox overheat aaguthaam — repair shops 2027 vara closed-aa?!", spk2: "Karthik: Modibox backlog unmaithaan!", preset: () => { state.ep03b.watts = 275; state.ep03b.lmShift = true; state.ep03b.wallGap = 2; } },
+  { id: "S02", slot: "00:15-00:30", lab: "ps5_thermal", mode: "FLOW 15s", spk1: "Karthik: Normal-aa game hardware kedukkala — aana massive December surge repair queues fill panniduchu!", spk2: "Arjun: GTA 6 mattum yen ivlo load poduthu?", preset: () => { state.ep03b.watts = 230; state.ep03b.lmShift = false; } },
+  { id: "S03", slot: "00:30-00:45", lab: "ps5_thermal", mode: "FLOW + VISUALIZER", spk1: "Karthik: GTA 6 dense AI crowds & ray tracing sustained 270W+ izhukkum-bodhu old dust & thermal wear expose aaguthu!", spk2: "Arjun: Chip inside paakalam!", preset: () => { state.ep03b.watts = 278; state.ep03b.lmShift = true; } },
+  { id: "S04", slot: "00:45-01:00", lab: "ps5_thermal", mode: "CONCEPT VISUALIZER", spk1: "Arjun: Top 72C smooth-nu kaatuthu — chip corner mattum yen 105C red thermal hotspot aaguthu?!", spk2: "Karthik: Aging PS5 liquid metal corner dry-spot problem!", preset: () => { state.ep03b.watts = 275; state.ep03b.lmShift = true; state.ep03b.wallGap = 2; } },
+  { id: "S05", slot: "01:00-01:15", lab: "ps5_thermal", mode: "FLOW MACRO", spk1: "Karthik: Vertical console-la liquid metal shift aana corner dry spot 105C trip aagi shutdown & SSD error tharum!", spk2: "Arjun: Appo Xbox Series X|S yen repair aaguthu?", preset: () => { state.ep03b.vertical = true; state.ep03b.lmShift = true; state.ep03b.watts = 282; } },
+  { id: "S06", slot: "01:15-01:30", lab: "xbox_psu", mode: "FLOW 15s", spk1: "Arjun: Liquid metal illaadha Xbox Series X|S-la kooda repairs yen sudden-aa yerichu?", spk2: "Karthik: Month-ku 10 vandha Xbox cases ippo daily flood!", preset: () => { state.ep03b.dustClog = 78; state.ep03b.xboxWatts = 240; } },
+  { id: "S07", slot: "01:30-01:45", lab: "xbox_psu", mode: "CONCEPT VISUALIZER", spk1: "Karthik: Thick dust intake vents choke pannumbodhu PSU heat stress-aala instant freeze or boot loop aaguthu!", spk2: "Arjun: Crazy leak news ennaachu?", preset: () => { state.ep03b.dustClog = 90; state.ep03b.xboxWatts = 250; } },
+  { id: "S08", slot: "01:45-02:00", lab: "leonida_dmca", mode: "FLOW 15s", spk1: "Arjun: 15yo paiyan Xbox leak vachu GTA 6 PC port pannitaanaa — unmaiyaa?!", spk2: "Karthik: Cyberleek Xbox files vachu NotRexed Project Leonida start pannaan!", preset: () => { state.ep03b.dmcaStep = 2; state.ep03b.dmcaWave = 0; } },
+  { id: "S09", slot: "02:00-02:15", lab: "leonida_dmca", mode: "FLOW + VISUALIZER", spk1: "Karthik: Take-Two swift DMCA pottu 3,000+ GitHub forks & 180K Discord server wipe pannitaanga!", spk2: "Arjun: Acho paiyan total-aa quit pannitaanaa?", preset: () => { state.ep03b.dmcaStep = 3; triggerDmcaBlast(); } },
+  { id: "S10", slot: "02:15-02:30", lab: "leonida_dmca", mode: "FLOW 15s", spk1: "Karthik: Later 'Leonida is not dead', Linux try panromnu update pottaan — aana fake clone zip links malware!", spk2: "Arjun: Patch 1.003 enna fix pannuchu?", preset: () => { state.ep03b.dmcaStep = 4; } },
+  { id: "S11", slot: "02:30-02:45", lab: "patch_1003", mode: "FLOW 15s", spk1: "Arjun: Title Update 1.003.000 Xbox Quick Resume FPS exploit close pannitaangalaam — enna glitch adhu?", spk2: "Karthik: 120Hz + Quick Resume-la 30 FPS unlock pannanga!", preset: () => { state.ep03b.patched = false; } },
+  { id: "S12", slot: "02:45-03:00", lab: "patch_1003", mode: "CONCEPT VISUALIZER", spk1: "Karthik: Unlocked framerate animation & physics speed drift aachu — Patch 1.003 clean clock-oda close panniduchu!", spk2: "Arjun: Vera 100+ fixes enna?", preset: () => { state.ep03b.patched = true; } },
+  { id: "S13", slot: "03:00-03:15", lab: "patch_1003", mode: "FLOW 15s", spk1: "Karthik: Catering Truck duplicate bug & Ch.3 Jason/Lucia swap lock fixed (`1.1-2.3GB`) — update pottu relaunch pannunga!", spk2: "Arjun: Storms phone bug fix aacha?", preset: () => { state.ep03b.patched = true; } },
+  { id: "S14", slot: "03:15-03:30", lab: "patch_1003", mode: "FLOW 15s", spk1: "Karthik: Stuck Leonida hurricanes & rain storms ippo fire aaguthu + first-person phone camera lock fixed!", spk2: "Arjun: Console safe veikka tips sollunga!", preset: () => { state.ep03b.patched = true; } },
+  { id: "S15", slot: "03:30-03:45", lab: "ps5_thermal", mode: "FLOW 15s", spk1: "Arjun: Back wall 15cm free gap vidunga, fans dust clean pannunga, 2 times trip aana thermal service paakunga!", spk2: "Karthik: Hardware cool-aa odum!", preset: () => { state.ep03b.lmShift = false; state.ep03b.wallGap = 15; state.ep03b.watts = 265; } },
+  { id: "S16", slot: "03:45-04:00", lab: "ps5_thermal", mode: "VISUALIZER TEASER", spk1: "Karthik: Next Episode 4: Unity Spring Physics (F = -kx - cv)! BuildInTamil Studio subscribe pannunga!", spk2: "Arjun: Comments-la unga console temps podunga!", preset: () => {} },
+];
+
+// ===================== GLOBAL SIMULATOR STATE =====================
+const state = {
+  episode: "ep04",
+  lab: "lerp_vs_spring",
+  sceneIdx: 0,
+  playing15: false,
+  beatSec: 0,
+  vertical: false,
+  clean: false,
+  time: 0,
+  ep04: {
+    // Lab 1: Lerp vs Spring race
+    lerpX: 0,
+    lerpTarget: 1,
+    lerpAutoLoop: true,
+    lerpLoopTimer: 0,
+    springRace: new SpringFloat(0, 175, 0.34),
+    trail: [],
+    // Lab 2: Interactive Force Rig (-1 .. +1)
+    massX: 0.95,
+    massV: 0,
+    dragging: false,
+    k: 180,
+    zeta: 0.42,
+    zeroDamper: false,
+    slowMo: false,
+    // Lab 3: Curve playback cursor
+    curveT: 0,
+    // Lab 4: Euler + 4 Toys
+    lowFps: false,
+    eulerAnimT: 0,
+    toyJumpS: new SpringFloat(1, 240, 0.36),
+    toyRecoilS: new SpringFloat(0, 320, 1.0),
+    toyCardS: new SpringFloat(1, 260, 0.34),
+    toyCardHovered: false,
+    toyHp: 100,
+    toyHpGhostS: new SpringFloat(100, 110, 0.95),
+  },
+  ep03b: {
+    watts: 275,
+    vertical: true,
+    lmShift: true,
+    wallGap: 2,
+    dustClog: 82,
+    xboxWatts: 245,
+    dmcaStep: 3,
+    dmcaWave: 0,
+    dmcaActive: false,
+    patched: false,
+  }
+};
+
+// ===================== SETUP CANVAS + UI =====================
+const canvas = document.getElementById("simCanvas");
+const ctx = canvas.getContext("2d");
+
+function resizeCanvas() {
+  const box = canvas.parentElement.getBoundingClientRect();
+  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  canvas.width = Math.max(300, Math.floor(box.width * dpr));
+  canvas.height = Math.max(240, Math.floor(box.height * dpr));
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+}
+window.addEventListener("resize", resizeCanvas);
+
+function triggerLerpRace() {
+  const s = state.ep04;
+  s.lerpTarget = s.lerpTarget === 1 ? 0 : 1;
+  s.lerpX = 1 - s.lerpTarget;
+  s.springRace.x = 1 - s.lerpTarget;
+  s.springRace.v = 0;
+  s.lerpLoopTimer = 0;
+  s.trail = [];
+}
+
+function resetForceRig(xVal = 1.0) {
+  state.ep04.massX = xVal;
+  state.ep04.massV = 0;
+}
+
+function triggerDmcaBlast() {
+  state.ep03b.dmcaStep = 3;
+  state.ep03b.dmcaWave = 0.01;
+  state.ep03b.dmcaActive = true;
+}
+
+function triggerToyJump() { state.ep04.toyJumpS.v -= 13; }
+function triggerToyRecoil() { state.ep04.toyRecoilS.v += 16; }
+function hoverToyCard(h) { state.ep04.toyCardHovered = h; }
+function toggleToyCard() { state.ep04.toyCardHovered = !state.ep04.toyCardHovered; state.ep04.toyCardS.v += 4; }
+function triggerToyDamage() {
+  state.ep04.toyHp = state.ep04.toyHp <= 25 ? 100 : state.ep04.toyHp - 28;
+  if (state.ep04.toyHp === 100) state.ep04.toyHpGhostS.x = 100;
+}
+
+// Mouse / Pointer interaction on Force Lens Canvas
+canvas.addEventListener("pointerdown", (e) => {
+  const rect = canvas.getBoundingClientRect();
+  const px = e.clientX - rect.left;
+  if (state.episode === "ep04" && state.lab === "force_lens") {
+    state.ep04.dragging = true;
+    const norm = Math.max(-1.25, Math.min(1.25, (px - rect.width * 0.52) / (rect.width * 0.28)));
+    state.ep04.massX = norm;
+    state.ep04.massV = 0;
+    canvas.setPointerCapture(e.pointerId);
+  } else if (state.episode === "ep04" && state.lab === "lerp_vs_spring") {
+    triggerLerpRace();
+  }
+});
+canvas.addEventListener("pointermove", (e) => {
+  if (!state.ep04.dragging) return;
+  const rect = canvas.getBoundingClientRect();
+  const px = e.clientX - rect.left;
+  const norm = Math.max(-1.25, Math.min(1.25, (px - rect.width * 0.52) / (rect.width * 0.28)));
+  state.ep04.massV = (norm - state.ep04.massX) * 18;
+  state.ep04.massX = norm;
+});
+canvas.addEventListener("pointerup", () => { state.ep04.dragging = false; });
+
+// ===================== UI RENDERING =====================
+function switchEpisode(ep) {
+  state.episode = ep;
+  state.lab = ep === "ep04" ? EP04_LABS[0].id : EP03B_LABS[0].id;
+  state.sceneIdx = 0;
+  state.beatSec = 0;
+  document.getElementById("btnEp04").className = "btn" + (ep === "ep04" ? " active-ep" : "");
+  document.getElementById("btnEp03B").className = "btn" + (ep === "ep03b" ? " active-ep-news" : "");
+  renderTabsAndPills();
+  selectScene(0, false);
+}
+
+function switchLab(labId) {
+  state.lab = labId;
+  renderTabsAndPills();
+  renderSidebarControls();
+  if (labId === "lerp_vs_spring") triggerLerpRace();
+  if (labId === "zeta_curves") state.ep04.curveT = 0;
+  if (labId === "euler_toys") state.ep04.eulerAnimT = 0;
+}
+
+function selectScene(idx, applyPreset = true) {
+  const list = state.episode === "ep04" ? EP04_SCENES : EP03B_SCENES;
+  state.sceneIdx = (idx + list.length) % list.length;
+  state.beatSec = 0;
+  const sc = list[state.sceneIdx];
+  state.lab = sc.lab;
+  if (applyPreset && sc.preset) sc.preset();
+  renderTabsAndPills();
+  renderSidebarControls();
+  updatePrompter();
+}
+
+function stepScene(d) { selectScene(state.sceneIdx + d, true); }
+
+function toggle15sTimer() {
+  state.playing15 = !state.playing15;
+  document.getElementById("btnPlay15").textContent = state.playing15 ? "Pause 15s Beat (Space)" : "Play 15s Beat (Space)";
+}
+
+function toggleVertical() {
+  state.vertical = !state.vertical;
+  document.body.classList.toggle("vertical-frame", state.vertical);
+  document.getElementById("btnRatio").className = "btn" + (state.vertical ? " active-tab" : "");
+  setTimeout(resizeCanvas, 50);
+}
+
+function toggleCleanMode() {
+  state.clean = !state.clean;
+  document.body.classList.toggle("clean-mode", state.clean);
+  setTimeout(resizeCanvas, 50);
+}
+
+window.addEventListener("keydown", (e) => {
+  if (e.target.tagName === "INPUT") return;
+  if (e.code === "Space") { e.preventDefault(); toggle15sTimer(); }
+  if (e.code === "ArrowRight") stepScene(1);
+  if (e.code === "ArrowLeft") stepScene(-1);
+  if (e.key === "c" || e.key === "C") toggleCleanMode();
+});
+
+function renderTabsAndPills() {
+  const labs = state.episode === "ep04" ? EP04_LABS : EP03B_LABS;
+  const scenes = state.episode === "ep04" ? EP04_SCENES : EP03B_SCENES;
+  const curLabObj = labs.find(l => l.id === state.lab) || labs[0];
+  document.getElementById("labHeading").textContent = curLabObj.name;
+
+  document.getElementById("labTabs").innerHTML = labs.map(l =>
+    `<button class="btn ${l.id === state.lab ? 'active-tab' : ''}" onclick="switchLab('${l.id}')">${l.name}</button>`
+  ).join("");
+
+  document.getElementById("beatPills").innerHTML = scenes.map((s, i) =>
+    `<button class="beat-chip ${i === state.sceneIdx ? 'active' : ''}" onclick="selectScene(${i})">${s.id} (${s.slot})</button>`
+  ).join("");
+
+  document.getElementById("toysGrid").classList.toggle("visible", state.episode === "ep04" && state.lab === "euler_toys");
+  renderQuickStageButtons();
+}
+
+function renderQuickStageButtons() {
+  const q = document.getElementById("quickStageBtns");
+  if (state.episode === "ep04") {
+    if (state.lab === "lerp_vs_spring") {
+      q.innerHTML = `<button class="btn primary" onclick="triggerLerpRace()">Replay Step</button><button class="btn" onclick="state.ep04.lerpAutoLoop=!state.ep04.lerpAutoLoop;renderQuickStageButtons()">Auto Loop: ${state.ep04.lerpAutoLoop ? 'ON' : 'OFF'}</button>`;
+    } else if (state.lab === "force_lens") {
+      q.innerHTML = `<button class="btn primary" onclick="resetForceRig(1.1)">Pull & Release</button><button class="btn ${state.ep04.zeroDamper ? 'danger' : ''}" onclick="state.ep04.zeroDamper=!state.ep04.zeroDamper;renderQuickStageButtons()">c = 0 Perpetual: ${state.ep04.zeroDamper ? 'ON' : 'OFF'}</button><button class="btn ${state.ep04.slowMo ? 'amber' : ''}" onclick="state.ep04.slowMo=!state.ep04.slowMo;renderQuickStageButtons()">0.25x Slow-Mo: ${state.ep04.slowMo ? 'ON' : 'OFF'}</button>`;
+    } else if (state.lab === "zeta_curves") {
+      q.innerHTML = `<button class="btn" onclick="state.ep04.zeta=0.35;state.ep04.curveT=0;renderSidebarControls()">Underdamped (0.35)</button><button class="btn" onclick="state.ep04.zeta=1.0;state.ep04.curveT=0;renderSidebarControls()">Critical (1.00)</button><button class="btn" onclick="state.ep04.zeta=2.15;state.ep04.curveT=0;renderSidebarControls()">Overdamped (2.15)</button>`;
+    } else {
+      q.innerHTML = `<button class="btn ${state.ep04.lowFps ? 'danger' : 'primary'}" onclick="state.ep04.lowFps=!state.ep04.lowFps;state.ep04.eulerAnimT=0;renderQuickStageButtons();renderSidebarControls()">Framerate: ${state.ep04.lowFps ? '30 FPS (EXPLODING EXPLICIT!)' : '60 FPS (Stable)'}</button>`;
+    }
+  } else {
+    if (state.lab === "ps5_thermal") {
+      q.innerHTML = `<button class="btn danger" onclick="state.ep03b.watts=278;state.ep03b.lmShift=true;state.ep03b.wallGap=2;renderSidebarControls()">Worst Case (278W + Dry Spot)</button><button class="btn primary" onclick="state.ep03b.watts=265;state.ep03b.lmShift=false;state.ep03b.wallGap=15;renderSidebarControls()">Safe Setup (15cm Gap)</button>`;
+    } else if (state.lab === "xbox_psu") {
+      q.innerHTML = `<button class="btn danger" onclick="state.ep03b.dustClog=90;state.ep03b.xboxWatts=252;renderSidebarControls()">Choked Dust (85%+)</button><button class="btn primary" onclick="state.ep03b.dustClog=12;state.ep03b.xboxWatts=225;renderSidebarControls()">Cleaned Vents</button>`;
+    } else if (state.lab === "leonida_dmca") {
+      q.innerHTML = `<button class="btn danger" onclick="triggerDmcaBlast()">Launch Take-Two DMCA Wave</button><button class="btn amber" onclick="state.ep03b.dmcaStep=4;state.ep03b.dmcaActive=false;renderSidebarControls()">Show Linux + Clone Trap</button><button class="btn" onclick="state.ep03b.dmcaStep=2;state.ep03b.dmcaActive=false;renderSidebarControls()">Reset Network</button>`;
+    } else {
+      q.innerHTML = `<button class="btn ${state.ep03b.patched ? 'primary' : 'danger'}" onclick="state.ep03b.patched=!state.ep03b.patched;renderQuickStageButtons();renderSidebarControls()">${state.ep03b.patched ? 'Patch 1.003.000 APPLIED' : 'Pre-Patch 120Hz Desync Bug'}</button>`;
+    }
+  }
+}
+
+function renderSidebarControls() {
+  const cp = document.getElementById("controlsPanel");
+  const sb = document.getElementById("snippetBox");
+  const st = document.getElementById("snippetTitle");
+
+  if (state.episode === "ep04") {
+    const cVal = (2 * state.ep04.zeta * Math.sqrt(state.ep04.k)).toFixed(2);
+    cp.innerHTML = `
+      <div class="sec-label">Spring Tuning Parameters</div>
+      <div class="slider-row">
+        <div class="slider-head"><span>Stiffness (k)</span><span class="slider-val" id="vK">${state.ep04.k}</span></div>
+        <input type="range" min="40" max="360" step="5" value="${state.ep04.k}" oninput="state.ep04.k=+this.value;state.ep04.springRace.k=+this.value;state.ep04.curveT=0;document.getElementById('vK').textContent=this.value;" />
+      </div>
+      <div class="slider-row">
+        <div class="slider-head"><span>Damping Ratio (zeta)</span><span class="slider-val" id="vZ">${state.ep04.zeta.toFixed(2)}</span></div>
+        <input type="range" min="0.10" max="2.50" step="0.05" value="${state.ep04.zeta}" oninput="state.ep04.zeta=+this.value;state.ep04.springRace.zeta=+this.value;state.ep04.curveT=0;document.getElementById('vZ').textContent=(+this.value).toFixed(2);" />
+      </div>
+      <div class="slider-head" style="margin-top:4px;color:var(--violet);font-weight:700;">
+        <span>Auto-Computed c = 2 * zeta * sqrt(k):</span>
+        <span style="font-family:Consolas,monospace;" id="vC">${cVal}</span>
+      </div>`;
+    st.textContent = "Unity C# SpringFloat.Step (Semi-Implicit Euler)";
+    sb.innerHTML = `<span class="code-hi">float c</span> = 2f * zeta * Mathf.Sqrt(k);
+while (dt > 0f) {
+  float h = Mathf.Min(dt, <span class="code-hi">0.004f</span>);
+  float a = -k * (x - target) - c * v;
+  <span class="code-hi">v += a * h;</span> // 1. Velocity FIRST
+  x += v * h; // 2. Position SECOND
+  dt -= h;
+}`;
+  } else {
+    cp.innerHTML = `
+      <div class="sec-label">Hardware & Patch Stress Lab</div>
+      <div class="slider-row">
+        <div class="slider-head"><span>GTA 6 Console Load (Watts)</span><span class="slider-val" id="vW">${state.ep03b.watts}W</span></div>
+        <input type="range" min="110" max="290" step="2" value="${state.ep03b.watts}" oninput="state.ep03b.watts=+this.value;document.getElementById('vW').textContent=this.value+'W';" />
+      </div>
+      <div class="slider-row">
+        <div class="slider-head"><span>Rear Wall Airflow Gap</span><span class="slider-val" id="vG">${state.ep03b.wallGap} cm</span></div>
+        <input type="range" min="1" max="20" step="1" value="${state.ep03b.wallGap}" oninput="state.ep03b.wallGap=+this.value;document.getElementById('vG').textContent=this.value+' cm';" />
+      </div>
+      <div class="slider-row">
+        <div class="slider-head"><span>Xbox Dust Mat Clog</span><span class="slider-val" id="vD">${state.ep03b.dustClog}%</span></div>
+        <input type="range" min="0" max="95" step="2" value="${state.ep03b.dustClog}" oninput="state.ep03b.dustClog=+this.value;document.getElementById('vD').textContent=this.value+'%';" />
+      </div>
+      <label style="display:flex;align-items:center;gap:8px;font-size:12px;cursor:pointer;margin-top:2px;">
+        <input type="checkbox" ${state.ep03b.lmShift ? 'checked' : ''} onchange="state.ep03b.lmShift=this.checked;"> Liquid Metal Pooled Dry Spot (PS5)
+      </label>`;
+    st.textContent = "Modibox / Rockstar Patch Telemetry";
+    sb.textContent = `PS5 Sustained Load: 270W+ RT + Dense AI\nLiquid Metal Hotspot: 105C+ Trip -> SSD Error\nNotRexed Project Leonida: 3K+ Forks / 180K Nuked\nTitle Update 1.003.000: 1.1-2.3GB (100+ Fixes)`;
+  }
+}
+
+function updatePrompter() {
+  const list = state.episode === "ep04" ? EP04_SCENES : EP03B_SCENES;
+  const sc = list[state.sceneIdx];
+  document.getElementById("captureModeBadge").textContent = sc.mode;
+  const fmt = s => s.replace(/^(\w+):/, (m, n) => `<span class="${n === 'Arjun' ? 'spk-arjun' : 'spk-karthik'}">${n}:</span>`);
+  document.getElementById("prompterText").innerHTML = `${fmt(sc.spk1)} &nbsp;|&nbsp; ${fmt(sc.spk2)}`;
+  document.getElementById("prompterMeta").textContent = `${sc.id} (${sc.slot}) • ~12.2s Speech`;
+}
+
+function updateKPIs(items) {
+  document.getElementById("kpiGrid").innerHTML = items.map(([k, v, col]) =>
+    `<div class="kpi"><div class="kpi-k">${k}</div><div class="kpi-v" style="color:${col || 'var(--text)'}">${v}</div></div>`
+  ).join("");
+}
+
+// ===================== DRAWING HELPERS =====================
+function drawGrid(w, h) {
+  ctx.strokeStyle = "#101929";
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  for (let x = 0; x <= w; x += 36) { ctx.moveTo(x, 0); ctx.lineTo(x, h); }
+  for (let y = 0; y <= h; y += 36) { ctx.moveTo(0, y); ctx.lineTo(w, y); }
+  ctx.stroke();
+}
+
+function drawArrow(x1, y1, x2, y2, color, lw = 4) {
+  const dx = x2 - x1, dy = y2 - y1;
+  const len = Math.hypot(dx, dy);
+  if (len < 4) return;
+  const ang = Math.atan2(dy, dx);
+  ctx.strokeStyle = color;
+  ctx.fillStyle = color;
+  ctx.lineWidth = lw;
+  ctx.lineCap = "round";
+  ctx.beginPath();
+  ctx.moveTo(x1, y1);
+  ctx.lineTo(x2, y2);
+  ctx.stroke();
+  const hl = Math.min(14, len * 0.45);
+  ctx.beginPath();
+  ctx.moveTo(x2, y2);
+  ctx.lineTo(x2 - hl * Math.cos(ang - 0.45), y2 - hl * Math.sin(ang - 0.45));
+  ctx.lineTo(x2 - hl * Math.cos(ang + 0.45), y2 - hl * Math.sin(ang + 0.45));
+  ctx.closePath();
+  ctx.fill();
+}
+
+function drawCoil(x1, y, x2, color, amp = 14) {
+  const dx = x2 - x1;
+  const steps = 16;
+  ctx.strokeStyle = color;
+  ctx.lineWidth = 3;
+  ctx.beginPath();
+  ctx.moveTo(x1, y);
+  ctx.lineTo(x1 + dx * 0.08, y);
+  for (let i = 1; i <= steps; i++) {
+    const u = 0.08 + 0.84 * (i / (steps + 1));
+    const dir = i % 2 === 0 ? -amp : amp;
+    ctx.lineTo(x1 + dx * u, y + dir);
+  }
+  ctx.lineTo(x2 - dx * 0.08, y);
+  ctx.lineTo(x2, y);
+  ctx.stroke();
+}
+
+function drawRoundedRect(x, y, w, h, r, fill, stroke, lw = 2) {
+  ctx.beginPath();
+  ctx.roundRect(x, y, w, h, r);
+  if (fill) { ctx.fillStyle = fill; ctx.fill(); }
+  if (stroke) { ctx.strokeStyle = stroke; ctx.lineWidth = lw; ctx.stroke(); }
+}
+
+// ===================== EP04 RENDERING =====================
+function renderEp04(w, h, dt) {
+  const s = state.ep04;
+  drawGrid(w, h);
+
+  if (s.lerpAutoLoop && state.lab === "lerp_vs_spring") {
+    s.lerpLoopTimer += dt;
+    if (s.lerpLoopTimer > 3.1) triggerLerpRace();
+  }
+
+  if (state.lab === "lerp_vs_spring") {
+    // Update linear Lerp & Spring
+    const dir = s.lerpTarget - s.lerpX;
+    const speed = 1.65;
+    if (Math.abs(dir) > 0.005) {
+      s.lerpX += Math.sign(dir) * Math.min(Math.abs(dir), speed * dt);
+    } else {
+      s.lerpX = s.lerpTarget;
+    }
+    s.springRace.step(s.lerpTarget, dt);
+    s.trail.push(s.springRace.x);
+    if (s.trail.length > 140) s.trail.shift();
+
+    const startX = w * 0.14;
+    const endX = w * 0.76;
+    const span = endX - startX;
+    const targetXDraw = startX + s.lerpTarget * span;
+
+    // Target line
+    ctx.setLineDash([7, 6]);
+    ctx.strokeStyle = "rgba(255,255,255,0.28)";
+    ctx.beginPath();
+    ctx.moveTo(targetXDraw, 40);
+    ctx.lineTo(targetXDraw, h * 0.62);
+    ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.fillStyle = "#8ea3c7";
+    ctx.font = "bold 12px Consolas";
+    ctx.fillText("TARGET GOAL", targetXDraw - 40, 30);
+
+    // Track 1: Dead Lerp
+    const y1 = h * 0.22;
+    drawRoundedRect(startX - 40, y1 - 36, span + 80, 72, 14, "#0b111d", "#2c1a24");
+    ctx.fillStyle = "#fda4af";
+    ctx.font = "bold 13px Consolas";
+    ctx.fillText("1. FLAT LINEAR LERP — stops dead like brick (0 momentum)", startX - 24, y1 - 18);
+    const lx = startX + s.lerpX * span;
+    drawRoundedRect(lx - 22, y1 - 8, 44, 34, 8, "#f43f5e", "#ffe4e6", 2);
+
+    // Track 2: Juicy Spring
+    const y2 = h * 0.48;
+    drawRoundedRect(startX - 40, y2 - 42, span + 80, 86, 14, "#0b1520", "#134e4a");
+    ctx.fillStyle = "#6ee7b7";
+    ctx.font = "bold 13px Consolas";
+    ctx.fillText(`2. SPRING FLOAT (k=${s.k}, zeta=${s.zeta.toFixed(2)}) — carries velocity & overshoots!`, startX - 24, y2 - 22);
+    const sx = startX + s.springRace.x * span;
+    drawCoil(startX - 24, y2 + 12, sx - 24, "#22d3ee", 9);
+    const velScale = Math.min(0.28, Math.abs(s.springRace.v) * 0.04);
+    const bw = 46 * (1 + velScale), bh = 36 * (1 - velScale * 0.55);
+    drawRoundedRect(sx - bw / 2, y2 + 12 - bh / 2, bw, bh, 10, "#10b981", "#d1fae5", 2);
+
+    // Bottom live curve comparison
+    const gy = h * 0.68, gh = h * 0.26, gx = w * 0.08, gw = w * 0.84;
+    drawRoundedRect(gx, gy, gw, gh, 12, "#070c14", "#1b2840");
+    ctx.fillStyle = "#8ea3c7";
+    ctx.font = "11px Consolas";
+    ctx.fillText("LIVE POSITION CURVE OVER TIME", gx + 12, gy + 18);
+    if (s.trail.length > 2) {
+      ctx.strokeStyle = "#10b981";
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      s.trail.forEach((val, idx) => {
+        const px = gx + 18 + (idx / 140) * (gw - 36);
+        const py = gy + gh - 24 - val * (gh * 0.52);
+        idx === 0 ? ctx.moveTo(px, py) : ctx.lineTo(px, py);
+      });
+      ctx.stroke();
+    }
+
+    updateKPIs([
+      ["Lerp Velocity", s.lerpX === s.lerpTarget ? "0.00 (Dead)" : "1.65 (Flat)", "#f43f5e"],
+      ["Spring Velocity", s.springRace.v.toFixed(2), "#10b981"],
+      ["Overshoot Delta", ((s.springRace.x - s.lerpTarget) * 100).toFixed(1) + "%", "#22d3ee"],
+      ["Step Mode", "4ms Substep", "#a855f7"],
+    ]);
+  }
+  else if (state.lab === "force_lens") {
+    const stepDt = s.slowMo ? dt * 0.25 : dt;
+    const c = s.zeroDamper ? 0 : 2 * s.zeta * Math.sqrt(s.k);
+    if (!s.dragging) {
+      let rem = Math.min(stepDt, 0.05);
+      while (rem > 0) {
+        const hStep = Math.min(rem, 0.004);
+        const acc = (-s.k * s.massX - c * s.massV) * 0.09;
+        s.massV += acc * hStep;
+        s.massX += s.massV * hStep;
+        rem -= hStep;
+      }
+    }
+
+    const eqX = w * 0.52;
+    const cy = h * 0.44;
+    const anchorX = w * 0.12;
+    const boxX = eqX + s.massX * (w * 0.28);
+
+    // Anchor wall & equilibrium line
+    drawRoundedRect(anchorX - 18, cy - 110, 18, 220, 4, "#1e293b", "#38bdf8", 2);
+    ctx.setLineDash([8, 6]);
+    ctx.strokeStyle = "rgba(16,185,129,0.5)";
+    ctx.beginPath();
+    ctx.moveTo(eqX, 55);
+    ctx.lineTo(eqX, h - 75);
+    ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.fillStyle = "#6ee7b7";
+    ctx.font = "bold 12px Consolas";
+    ctx.fillText("EQUILIBRIUM (x = 0)", eqX - 65, 44);
+
+    // Cyan Spring Coil (-kx)
+    drawCoil(anchorX, cy - 22, boxX - 36, "#22d3ee", 14);
+    // Amber Oil Damper Cylinder (-cv)
+    drawRoundedRect(anchorX + 35, cy + 16, 130, 26, 8, "rgba(245,158,11,0.16)", "#f59e0b", 2);
+    ctx.strokeStyle = "#fbbf24";
+    ctx.lineWidth = 5;
+    ctx.beginPath();
+    ctx.moveTo(anchorX, cy + 29);
+    ctx.lineTo(boxX - 36, cy + 29);
+    ctx.stroke();
+
+    // Mass Cube (Draggable)
+    drawRoundedRect(boxX - 36, cy - 46, 72, 92, 14, "#0f2933", "#22d3ee", 3);
+    ctx.fillStyle = "#eef4ff";
+    ctx.font = "bold 14px Consolas";
+    ctx.fillText("DRAG", boxX - 17, cy - 2);
+    ctx.fillStyle = "#8ea3c7";
+    ctx.font = "11px Consolas";
+    ctx.fillText("MASS m", boxX - 21, cy + 16);
+
+    // Force Arrows
+    const fSpring = -s.k * s.massX;
+    const fDamp = -c * s.massV;
+    drawArrow(boxX, cy - 72, boxX + Math.max(-180, Math.min(180, fSpring * 0.7)), cy - 72, "#22d3ee", 5);
+    ctx.fillStyle = "#22d3ee";
+    ctx.font = "bold 13px Consolas";
+    ctx.fillText(`Spring F = -kx (${fSpring.toFixed(0)})`, boxX - 75, cy - 92);
+
+    drawArrow(boxX, cy + 72, boxX + Math.max(-180, Math.min(180, fDamp * 1.4)), cy + 72, "#f59e0b", 5);
+    ctx.fillStyle = "#f59e0b";
+    ctx.fillText(s.zeroDamper ? "Damper c = 0 (NO BRAKE!)" : `Damper F = -cv (${fDamp.toFixed(0)})`, boxX - 85, cy + 96);
+
+    ctx.fillStyle = "#8ea3c7";
+    ctx.font = "12px Consolas";
+    ctx.fillText("TIP: Click & drag the cyan cube left/right to feel -kx spring vs -cv velocity damping live!", 28, h - 22);
+
+    updateKPIs([
+      ["Displacement x", s.massX.toFixed(2), "#22d3ee"],
+      ["Velocity v", s.massV.toFixed(2), "#f59e0b"],
+      ["Spring (-kx)", fSpring.toFixed(1), "#22d3ee"],
+      ["Damper (-cv)", s.zeroDamper ? "0.0 (Infinite)" : fDamp.toFixed(1), s.zeroDamper ? "#f43f5e" : "#f59e0b"],
+    ]);
+  }
+  else if (state.lab === "zeta_curves") {
+    s.curveT = Math.min(2.2, s.curveT + dt * 0.85);
+    const padX = w * 0.08, padY = 58, gw = w * 0.84, gh = h - 125;
+    drawRoundedRect(padX, padY, gw, gh, 14, "#070c15", "#1c2a42");
+
+    const mapPt = (t, x) => [
+      padX + 24 + (t / 2.2) * (gw - 48),
+      padY + gh * 0.76 - x * (gh * 0.44),
+    ];
+    const targetY = mapPt(0, 1)[1];
+    ctx.setLineDash([7, 6]);
+    ctx.strokeStyle = "rgba(16,185,129,0.5)";
+    ctx.beginPath();
+    ctx.moveTo(padX + 20, targetY);
+    ctx.lineTo(padX + gw - 20, targetY);
+    ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.fillStyle = "#6ee7b7";
+    ctx.font = "11px Consolas";
+    ctx.fillText("TARGET = 1.0", padX + 24, targetY - 8);
+
+    const curves = [
+      { pts: simulateCurve(s.k, 0.35), col: "#f43f5e", lw: 2.2, label: "zeta=0.35 Underdamped (UI)" },
+      { pts: simulateCurve(s.k, 1.00), col: "#10b981", lw: 2.2, label: "zeta=1.00 Critical (Recoil)" },
+      { pts: simulateCurve(s.k, 2.15), col: "#22d3ee", lw: 2.2, label: "zeta=2.15 Overdamped (Door)" },
+      { pts: simulateCurve(s.k, s.zeta), col: "#a855f7", lw: 4.5, label: `YOUR LIVE z=${s.zeta.toFixed(2)}` },
+    ];
+
+    curves.forEach((cObj, idx) => {
+      ctx.strokeStyle = cObj.col;
+      ctx.lineWidth = cObj.lw;
+      ctx.beginPath();
+      let lastPt = mapPt(0, 0);
+      cObj.pts.forEach((p, j) => {
+        if (p.t > s.curveT) return;
+        const [px, py] = mapPt(p.t, p.x);
+        j === 0 ? ctx.moveTo(px, py) : ctx.lineTo(px, py);
+        lastPt = [px, py];
+      });
+      ctx.stroke();
+      ctx.fillStyle = cObj.col;
+      ctx.beginPath();
+      ctx.arc(lastPt[0], lastPt[1], idx === 3 ? 7 : 5, 0, Math.PI * 2);
+      ctx.fill();
+    });
+
+    // Legend
+    ctx.font = "bold 12px Consolas";
+    curves.forEach((cObj, idx) => {
+      ctx.fillStyle = cObj.col;
+      ctx.fillText(cObj.label, padX + 18 + idx * (gw / 4.1), 36);
+    });
+
+    const calcC = (2 * s.zeta * Math.sqrt(s.k)).toFixed(2);
+    const modeLabel = s.zeta < 0.95 ? "UNDERDAMPED" : (s.zeta <= 1.05 ? "CRITICAL" : "OVERDAMPED");
+    updateKPIs([
+      ["Damping Ratio zeta", s.zeta.toFixed(2), "#a855f7"],
+      ["Mode", modeLabel, s.zeta < 1 ? "#f43f5e" : (s.zeta === 1 ? "#10b981" : "#22d3ee")],
+      ["Auto Damping c", calcC, "#a855f7"],
+      ["Formula", "2*z*sqrt(k)", "#8ea3c7"],
+    ]);
+  }
+  else {
+    // Lab 4: Explicit vs Semi-Implicit Euler at 60 vs 30 FPS
+    s.eulerAnimT = (s.eulerAnimT + dt * 0.7) % 2.4;
+    const fpsTest = s.lowFps ? 30 : 60;
+    const expPts = simulateCurve(s.k, 0.25, 2.2, fpsTest, true);
+    const semiPts = simulateCurve(s.k, 0.25, 2.2, fpsTest, false);
+
+    const drawSide = (rx, title, col, pts, exploded) => {
+      const rw = w * 0.44, rh = h - 75;
+      drawRoundedRect(rx, 46, rw, rh, 14, "#070c15", exploded ? "#f43f5e" : "#1e2d48", exploded ? 3 : 2);
+      ctx.fillStyle = col;
+      ctx.font = "bold 14px Consolas";
+      ctx.fillText(title, rx + 16, 74);
+
+      const zeroY = 46 + rh * 0.62;
+      ctx.setLineDash([6, 5]);
+      ctx.strokeStyle = "rgba(255,255,255,0.2)";
+      ctx.beginPath();
+      ctx.moveTo(rx + 18, zeroY);
+      ctx.lineTo(rx + rw - 18, zeroY);
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      ctx.strokeStyle = col;
+      ctx.lineWidth = 3.2;
+      ctx.beginPath();
+      pts.forEach((p, idx) => {
+        if (p.t > s.eulerAnimT) return;
+        const px = rx + 20 + (p.t / 2.2) * (rw - 40);
+        const py = zeroY - p.x * (rh * 0.14);
+        idx === 0 ? ctx.moveTo(px, py) : ctx.lineTo(px, py);
+      });
+      ctx.stroke();
+
+      if (exploded) {
+        ctx.fillStyle = "#f43f5e";
+        ctx.font = "bold 16px Consolas";
+        ctx.fillText("ENERGY EXPLOSION! (x Updated First)", rx + 20, 46 + rh - 24);
+      }
+    };
+
+    const isExploded = expPts[expPts.length - 1].x > 2.2 || s.lowFps;
+    drawSide(w * 0.04, `BAD: Explicit Euler @ ${fpsTest} FPS`, "#f43f5e", expPts, isExploded);
+    drawSide(w * 0.52, `PRO: Semi-Implicit + 4ms Substep @ ${fpsTest} FPS`, "#10b981", semiPts, false);
+
+    // Step 4 Pro Toy HTML elements smoothly
+    const js = s.toyJumpS.step(1.0, dt);
+    const jb = document.getElementById("toyJumpBox");
+    if (jb) jb.style.transform = `scale(${2 - js}, ${js})`;
+    const rs = s.toyRecoilS.step(0, dt);
+    const gun = document.getElementById("toyGun");
+    if (gun) gun.style.transform = `translateX(${-rs * 1.4}px) rotate(${-rs * 1.1}deg)`;
+    const cs = s.toyCardS.step(s.toyCardHovered ? 1.18 : 1.0, dt);
+    const card = document.getElementById("toyCard");
+    if (card) card.style.transform = `scale(${cs})`;
+    const hpG = s.toyHpGhostS.step(s.toyHp, dt);
+    const hg = document.getElementById("toyHpGhost");
+    const hm = document.getElementById("toyHpMain");
+    if (hg && hm) { hg.style.width = `${Math.max(0, hpG)}%`; hm.style.width = `${s.toyHp}%`; }
+
+    updateKPIs([
+      ["Simulated FPS", `${fpsTest} FPS`, s.lowFps ? "#f43f5e" : "#10b981"],
+      ["Explicit Euler", isExploded ? "UNSTABLE!" : "Barely Holding", isExploded ? "#f43f5e" : "#f59e0b"],
+      ["Semi-Implicit", "100% LOCKED", "#10b981"],
+      ["Substep Size", "0.004s (4ms)", "#22d3ee"],
+    ]);
+  }
+}
+
+// ===================== EP03B RENDERING =====================
+function renderEp03B(w, h, dt) {
+  const s = state.ep03b;
+  drawGrid(w, h);
+
+  if (state.lab === "ps5_thermal") {
+    const baseTemp = 44 + (s.watts - 110) * 0.21 + (20 - s.wallGap) * 0.85;
+    const hotCornerTemp = baseTemp + (s.lmShift ? 34 : 2);
+    const tripped = hotCornerTemp >= 105;
+
+    // Draw Left vs Right Die Comparison
+    const cx1 = w * 0.27, cx2 = w * 0.72, cy = h * 0.48, box = Math.min(w * 0.34, 240);
+    // Healthy Pad
+    drawRoundedRect(cx1 - box / 2, cy - box / 2, box, box, 18, "#0c1b29", "#10b981", 3);
+    const grad1 = ctx.createRadialGradient(cx1, cy, 10, cx1, cy, box * 0.65);
+    grad1.addColorStop(0, "rgba(16,185,129,0.55)");
+    grad1.addColorStop(1, "rgba(34,211,238,0.08)");
+    ctx.fillStyle = grad1;
+    ctx.fillRect(cx1 - box / 2 + 8, cy - box / 2 + 8, box - 16, box - 16);
+    ctx.fillStyle = "#6ee7b7";
+    ctx.font = "bold 14px Consolas";
+    ctx.fillText(`HEALTHY PAD: ${baseTemp.toFixed(0)}C`, cx1 - 85, cy - box / 2 - 14);
+    ctx.fillStyle = "#cbd5e1";
+    ctx.font = "12px Consolas";
+    ctx.fillText("Full Liquid Metal Coverage", cx1 - 92, cy + box / 2 + 24);
+
+    // Aging Shift Die
+    drawRoundedRect(cx2 - box / 2, cy - box / 2, box, box, 18, "#1b0d14", tripped ? "#f43f5e" : "#f59e0b", 3);
+    const pulse = 0.7 + 0.3 * Math.sin(state.time * 6);
+    if (s.lmShift) {
+      const grad2 = ctx.createRadialGradient(cx2 - box * 0.22, cy - box * 0.22, 6, cx2 - box * 0.2, cy - box * 0.2, box * 0.6);
+      grad2.addColorStop(0, `rgba(244,63,94,${0.88 * pulse})`);
+      grad2.addColorStop(0.5, "rgba(245,158,11,0.45)");
+      grad2.addColorStop(1, "rgba(0,0,0,0)");
+      ctx.fillStyle = grad2;
+      ctx.fillRect(cx2 - box / 2 + 6, cy - box / 2 + 6, box - 12, box - 12);
+      // Shifted liquid metal pool sliding down
+      ctx.fillStyle = "#cbd5e1";
+      ctx.beginPath();
+      ctx.ellipse(cx2 + box * 0.14, cy + box * 0.28 + Math.sin(state.time * 2) * 3, 44, 16, 0.2, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = "#fda4af";
+      ctx.font = "bold 13px Consolas";
+      ctx.fillText("DRY SPOT!", cx2 - box * 0.38, cy - box * 0.22);
+    }
+    ctx.fillStyle = tripped ? "#f43f5e" : "#f59e0b";
+    ctx.font = "bold 14px Consolas";
+    ctx.fillText(`CORNER HOTSPOT: ${hotCornerTemp.toFixed(0)}C ${tripped ? '[TRIP!]' : ''}`, cx2 - 115, cy - box / 2 - 14);
+    ctx.fillStyle = "#cbd5e1";
+    ctx.font = "12px Consolas";
+    ctx.fillText(`Load: ${s.watts}W | Rear Wall Gap: ${s.wallGap}cm`, cx2 - 110, cy + box / 2 + 24);
+
+    if (tripped) {
+      drawRoundedRect(w * 0.18, h - 72, w * 0.64, 44, 10, "rgba(244,63,94,0.22)", "#f43f5e", 2);
+      ctx.fillStyle = "#fecdd3";
+      ctx.font = "bold 14px Consolas";
+      ctx.fillText("ALERT: 105C+ THERMAL SHUTDOWN + NVMe SSD REPAIR ERROR!", w * 0.25, h - 44);
+    }
+
+    updateKPIs([
+      ["GTA 6 Draw", s.watts + "W RT", s.watts >= 265 ? "#f43f5e" : "#22d3ee"],
+      ["Hotspot Peak", hotCornerTemp.toFixed(0) + " C", tripped ? "#f43f5e" : "#f59e0b"],
+      ["Wall Gap", s.wallGap + " cm", s.wallGap < 10 ? "#f43f5e" : "#10b981"],
+      ["Trip Status", tripped ? "SHUTDOWN" : "SAFE COOL", tripped ? "#f43f5e" : "#10b981"],
+    ]);
+  }
+  else if (state.lab === "xbox_psu") {
+    const psuTemp = 54 + (s.dustClog * 0.52) + (s.xboxWatts - 200) * 0.22;
+    const loopRisk = psuTemp >= 96;
+    const towerX = w * 0.35, towerY = 55, towerW = 190, towerH = h - 115;
+
+    drawRoundedRect(towerX, towerY, towerW, towerH, 16, "#090f1a", loopRisk ? "#f43f5e" : "#22d3ee", 3);
+    // PSU at bottom heated by dust clog
+    drawRoundedRect(towerX + 18, towerY + towerH - 96, towerW - 36, 68, 10, loopRisk ? "rgba(244,63,94,0.3)" : "rgba(245,158,11,0.2)", loopRisk ? "#f43f5e" : "#f59e0b", 2);
+    ctx.fillStyle = "#fde68a";
+    ctx.font = "bold 12px Consolas";
+    ctx.fillText(`PSU UNIT ${psuTemp.toFixed(0)}C`, towerX + 38, towerY + towerH - 58);
+
+    // Dust blanket across heatsink
+    const dustH = (s.dustClog / 100) * 44;
+    ctx.fillStyle = "rgba(148,163,184,0.65)";
+    ctx.fillRect(towerX + 16, towerY + 120, towerW - 32, dustH);
+    ctx.fillStyle = "#e2e8f0";
+    ctx.fillText(`DUST MAT: ${s.dustClog}%`, towerX + 42, towerY + 110);
+
+    // Airflow particles slowing when dust high
+    const speedFactor = Math.max(0.12, 1 - s.dustClog / 105);
+    for (let i = 0; i < 14; i++) {
+      const py = towerY + towerH - ((state.time * 120 * speedFactor + i * 32) % (towerH - 20));
+      const px = towerX + 35 + ((i * 37) % (towerW - 70));
+      ctx.fillStyle = py < towerY + 130 ? "#f59e0b" : "#22d3ee";
+      ctx.beginPath();
+      ctx.arc(px, py, 4, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // Explanation Right Box
+    const rx = w * 0.56, rw = w * 0.36;
+    drawRoundedRect(rx, 90, rw, 220, 14, "#0d1421", "#1e2d48", 2);
+    ctx.fillStyle = loopRisk ? "#f43f5e" : "#10b981";
+    ctx.font = "bold 16px Consolas";
+    ctx.fillText(loopRisk ? "STATUS: PSU BOOT LOOP RISK!" : "STATUS: AIRFLOW HEALTHY", rx + 22, 130);
+    ctx.fillStyle = "#cbd5e1";
+    ctx.font = "13px Consolas";
+    ctx.fillText("Monthly Xbox Cases -> Daily Flood", rx + 22, 168);
+    ctx.fillText("Vertical dust chokes heatsink fins,", rx + 22, 198);
+    ctx.fillText("spiking internal PSU heat stress.", rx + 22, 222);
+
+    updateKPIs([
+      ["Dust Choke", s.dustClog + "%", s.dustClog > 60 ? "#f43f5e" : "#10b981"],
+      ["Airflow Speed", (speedFactor * 100).toFixed(0) + "%", speedFactor < 0.4 ? "#f43f5e" : "#22d3ee"],
+      ["PSU Temp", psuTemp.toFixed(0) + " C", loopRisk ? "#f43f5e" : "#f59e0b"],
+      ["Failure Mode", loopRisk ? "BOOT LOOP" : "NORMAL", loopRisk ? "#f43f5e" : "#10b981"],
+    ]);
+  }
+  else if (state.lab === "leonida_dmca") {
+    if (s.dmcaActive) {
+      s.dmcaWave += dt * 0.55;
+      if (s.dmcaWave > 1.25) s.dmcaActive = false;
+    }
+    const stages = [
+      { x: w * 0.14, y: h * 0.36, lbl: "1. Cyberleek", sub: "Xbox Dump", col: "#f59e0b" },
+      { x: w * 0.38, y: h * 0.36, lbl: "2. NotRexed (15yo)", sub: "Project Leonida", col: "#22d3ee" },
+      { x: w * 0.64, y: h * 0.26, lbl: "3. 3,000+ Forks", sub: "GitHub Mirrors", col: s.dmcaStep >= 3 ? "#f43f5e" : "#10b981" },
+      { x: w * 0.64, y: h * 0.52, lbl: "4. 180K Discord", sub: "Community Purged", col: s.dmcaStep >= 3 ? "#f43f5e" : "#a855f7" },
+    ];
+    stages.forEach((n, idx) => {
+      if (idx > 0) drawArrow(stages[idx === 3 ? 1 : idx - 1].x + 70, stages[idx === 3 ? 1 : idx - 1].y, n.x - 80, n.y, "#38bdf8", 3);
+      drawRoundedRect(n.x - 75, n.y - 38, 150, 76, 12, "#0c1322", n.col, 2.5);
+      ctx.fillStyle = "#eef4ff";
+      ctx.font = "bold 13px Consolas";
+      ctx.fillText(n.lbl, n.x - 62, n.y - 6);
+      ctx.fillStyle = n.col;
+      ctx.font = "11px Consolas";
+      ctx.fillText(n.sub, n.x - 62, n.y + 18);
+    });
+
+    if (s.dmcaActive) {
+      const rx = w * (1 - s.dmcaWave);
+      ctx.strokeStyle = "#f43f5e";
+      ctx.lineWidth = 8;
+      ctx.beginPath();
+      ctx.moveTo(rx, 20);
+      ctx.lineTo(rx, h - 20);
+      ctx.stroke();
+    }
+
+    drawRoundedRect(w * 0.14, h * 0.72, w * 0.72, 74, 12, s.dmcaStep >= 4 ? "rgba(168,85,247,0.16)" : "rgba(244,63,94,0.12)", s.dmcaStep >= 4 ? "#a855f7" : "#f43f5e", 2);
+    ctx.fillStyle = "#f3e8ff";
+    ctx.font = "bold 14px Consolas";
+    ctx.fillText(
+      s.dmcaStep >= 4
+        ? "PLOT TWIST: 'Leonida Is Not Dead' (Linux Test) — DANGER: FAKE CLONE .ZIPS = MALWARE!"
+        : "TAKE-TWO DMCA HIT: 3,000+ GitHub Forks & 180,000-Member Discord Wiped Clean!",
+      w * 0.17,
+      h * 0.72 + 43
+    );
+
+    updateKPIs([
+      ["Developer Age", "15 Years", "#22d3ee"],
+      ["GitHub Forks", "3,000+ WIPED", "#f43f5e"],
+      ["Discord Purged", "180K Users", "#f43f5e"],
+      ["Fake Clone Zips", "MALWARE TRAP", "#f59e0b"],
+    ]);
+  }
+  else {
+    // Patch 1.003 Quick Resume Comparer
+    const y1 = h * 0.25, y2 = h * 0.52;
+    const bugJitter = s.patched ? 0 : Math.sin(state.time * 18) * 35;
+    const xPos1 = ((state.time * (s.patched ? 220 : 390) + bugJitter) % (w * 0.65)) + w * 0.14;
+    const xPos2 = ((state.time * 220) % (w * 0.65)) + w * 0.14;
+
+    drawRoundedRect(w * 0.1, y1 - 36, w * 0.78, 72, 12, "#0c121e", s.patched ? "#10b981" : "#f43f5e", 2.5);
+    ctx.fillStyle = s.patched ? "#6ee7b7" : "#fda4af";
+    ctx.font = "bold 13px Consolas";
+    ctx.fillText(s.patched ? "120Hz QUICK RESUME BUG CLOSED (Smooth Locked Frame Pacing)" : "PRE-PATCH: 120Hz Quick Resume Exploit -> Animation Speed Drift!", w * 0.12, y1 - 14);
+    drawRoundedRect(xPos1, y1 - 2, 46, 26, 7, s.patched ? "#10b981" : "#f43f5e", "#fff", 1.5);
+
+    drawRoundedRect(w * 0.1, y2 - 36, w * 0.78, 72, 12, "#0c121e", "#22d3ee", 2);
+    ctx.fillStyle = "#a5f3fc";
+    ctx.fillText("INTENDED 30 FPS LOCKED SIMULATION REFERENCE", w * 0.12, y2 - 14);
+    drawRoundedRect(xPos2, y2 - 2, 46, 26, 7, "#22d3ee", "#fff", 1.5);
+
+    const fixes = ["Catering Truck Dupe FIXED", "Ch.3 Swap Lock FIXED", "Leonida Storms FIXED", "Phone Cam Lock FIXED"];
+    fixes.forEach((f, i) => {
+      const fx = w * 0.08 + i * (w * 0.215);
+      drawRoundedRect(fx, h * 0.74, w * 0.195, 58, 10, "#0b1720", "#10b981", 1.5);
+      ctx.fillStyle = "#6ee7b7";
+      ctx.font = "bold 11px Consolas";
+      ctx.fillText(f, fx + 12, h * 0.74 + 34);
+    });
+
+    updateKPIs([
+      ["Update ID", "1.003.000", "#22d3ee"],
+      ["Download Size", "1.1 - 2.3 GB", "#a855f7"],
+      ["Quick Resume Glitch", s.patched ? "FIXED" : "DESYNCING", s.patched ? "#10b981" : "#f43f5e"],
+      ["Total Bugs Fixed", "100+ Issues", "#10b981"],
+    ]);
+  }
+}
+
+// ===================== MAIN ANIMATION LOOP =====================
+let lastTs = performance.now();
+function tick(now) {
+  const dt = Math.min((now - lastTs) / 1000, 0.05);
+  lastTs = now;
+  state.time += dt;
+
+  if (state.playing15) {
+    state.beatSec += dt;
+    if (state.beatSec >= 15.0) {
+      stepScene(1);
+    }
+  }
+  const scenes = state.episode === "ep04" ? EP04_SCENES : EP03B_SCENES;
+  const sc = scenes[state.sceneIdx];
+  document.getElementById("clockReadout").textContent = `${sc.id} • ${state.beatSec.toFixed(1)}s / 15.0s`;
+  document.getElementById("timerFill").style.width = `${(state.beatSec / 15.0) * 100}%`;
+
+  const rect = canvas.getBoundingClientRect();
+  ctx.clearRect(0, 0, rect.width, rect.height);
+  if (state.episode === "ep04") {
+    renderEp04(rect.width, rect.height, dt);
+  } else {
+    renderEp03B(rect.width, rect.height, dt);
+  }
+  requestAnimationFrame(tick);
+}
+
+// Boot (+ optional query overrides: ?ep=ep03b&scene=3&lab=ps5_thermal&clean=1)
+resizeCanvas();
+const _qs = new URLSearchParams(window.location.search);
+const _initEp = _qs.get("ep") === "ep03b" ? "ep03b" : "ep04";
+switchEpisode(_initEp);
+if (_qs.has("scene")) {
+  const idx = parseInt(_qs.get("scene"), 10);
+  if (!Number.isNaN(idx)) selectScene(idx, true);
+}
+if (_qs.has("lab")) switchLab(_qs.get("lab"));
+if (_qs.get("clean") === "1") toggleCleanMode();
+if (_qs.get("vertical") === "1") toggleVertical();
+requestAnimationFrame(tick);
+</script>
+</body>
+</html>

@@ -1,0 +1,62 @@
+{
+  "game": {
+    "adaptToSafeArea": true
+  },
+  "device": {
+    "supportedOrientations": ["landscape", "portrait"],
+    "useBuiltInOrientationPopup": false
+  },
+  "advertisement": {
+    "minimumDelayBetweenInterstitial": 60,
+    "useBuiltInErrorPopup": true,
+    "interstitial": {
+      "disable": false,
+      "preloadOnStart": "game_over",
+      "placementFallback": "game_over",
+      "placements": [
+        { "id": "game_over" },
+        { "id": "restart" },
+        { "id": "menu_return" }
+      ]
+    },
+    "rewarded": {
+      "disable": false,
+      "preloadOnStart": "second_wind",
+      "placementFallback": "second_wind",
+      "placements": [
+        { "id": "second_wind" },
+        { "id": "overtime_20s" },
+        { "id": "double_petals" },
+        { "id": "blade_trial" },
+        { "id": "daily_double" }
+      ]
+    },
+    "banner": {
+      "disable": false,
+      "placementFallback": "main_menu",
+      "placements": [
+        { "id": "main_menu" },
+        { "id": "game_over" }
+      ]
+    }
+  },
+  "saas": {
+    "publicToken": "cmx4of9yl05kckp0hqtkq5acb",
+    "leaderboards": {
+      "platforms": ["playgama", "qa_tool"]
+    }
+  },
+  "leaderboards": [
+    { "id": "classic_best", "isMain": true },
+    { "id": "arcade_best" },
+    { "id": "zen_best" }
+  ],
+  "achievements": [
+    { "id": "first_slice" },
+    { "id": "combo_5" },
+    { "id": "golden_hunter" },
+    { "id": "sunset_garden" },
+    { "id": "blade_collector" }
+  ],
+  "sendAnalyticsEvents": true
+}

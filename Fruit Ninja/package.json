@@ -1,0 +1,32 @@
+{
+  "name": "fruit-breeze-playgama",
+  "version": "1.2.3",
+  "private": true,
+  "description": "Fruit Breeze — Watercolor Countryside Fruit Slicing Arcade Game (Playgama Ready)",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "typecheck": "tsc --noEmit",
+    "qa": "node scripts/qa-check.mjs",
+    "build": "vite build",
+    "preview": "vite preview",
+    "package:playgama": "npm run build && node scripts/package-playgama.mjs"
+  },
+  "dependencies": {
+    "@fontsource/fraunces": "^5.2.5",
+    "@fontsource/nunito": "^5.2.5",
+    "@playgama/bridge": "^2.4.4",
+    "lucide-react": "^0.511.0",
+    "react": "^19.2.0",
+    "react-dom": "^19.2.0"
+  },
+  "devDependencies": {
+    "@tailwindcss/vite": "^4.1.0",
+    "@types/react": "^19.1.0",
+    "@types/react-dom": "^19.1.0",
+    "@vitejs/plugin-react": "^4.5.0",
+    "tailwindcss": "^4.1.0",
+    "typescript": "^5.9.3",
+    "vite": "^6.4.6"
+  }
+}
