@@ -1,0 +1,86 @@
+{
+  "schema": [
+    {
+      "name": "maxHealth",
+      "type": "number",
+      "label": "Max Health (HP)",
+      "default": 120,
+      "min": 60,
+      "max": 240,
+      "step": 10
+    },
+    {
+      "name": "baseAttack",
+      "type": "number",
+      "label": "Sword Base Damage",
+      "default": 16,
+      "min": 8,
+      "max": 35,
+      "step": 1
+    },
+    {
+      "name": "heavyDamage",
+      "type": "number",
+      "label": "Sword Finisher Damage",
+      "default": 28,
+      "min": 16,
+      "max": 60,
+      "step": 2
+    },
+    {
+      "name": "chaiHealAmount",
+      "type": "number",
+      "label": "Chai Shake Heal",
+      "default": 35,
+      "min": 15,
+      "max": 80,
+      "step": 5
+    },
+    {
+      "name": "playerMaxSpeedX",
+      "type": "number",
+      "label": "Hero Move Speed",
+      "default": 380,
+      "min": 240,
+      "max": 520,
+      "step": 10
+    },
+    {
+      "name": "playerJumpForce",
+      "type": "number",
+      "label": "Jump Impulse",
+      "default": -760,
+      "min": -960,
+      "max": -580,
+      "step": 20
+    },
+    {
+      "name": "defaultMusicVolume",
+      "type": "number",
+      "label": "Default Music Volume",
+      "default": 0.28,
+      "min": 0,
+      "max": 1,
+      "step": 0.05
+    },
+    {
+      "name": "defaultSfxVolume",
+      "type": "number",
+      "label": "Default SFX Volume",
+      "default": 0.65,
+      "min": 0,
+      "max": 1,
+      "step": 0.05
+    }
+  ],
+  "values": {
+    "maxHealth": 120,
+    "baseAttack": 15,
+    "heavyDamage": 28,
+    "chaiHealAmount": 38,
+    "playerMaxSpeedX": 380,
+    "playerJumpForce": -760,
+    "defaultMusicVolume": 0.28,
+    "defaultSfxVolume": 0.65
+  }
+}

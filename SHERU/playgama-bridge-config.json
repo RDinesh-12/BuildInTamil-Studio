@@ -1,0 +1,7 @@
+{
+  "debug": false,
+  "sendAnalyticsEvents": true,
+  "game": {
+    "adaptToSafeArea": true
+  }
+}

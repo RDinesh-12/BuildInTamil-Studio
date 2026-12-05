@@ -1,0 +1,135 @@
+{
+  "title": "Sheru Bhai",
+  "language": [
+    "en"
+  ],
+  "hook": "Lion brawler fights for love",
+  "game_overview": "Sheru Bhai battles syndicate fighters and four bosses across neon city zones using his sword, pistol, collectible ammo, and a droppable floor knife to rescue Rani.",
+  "artstyle": "pixelated",
+  "genre": "platformer",
+  "winning_condition": "Clear all 4 interconnected zones, defeat Kala Cheetah, Iron Rhino, Viper Queen, and Don Kaal in Level 4 to unlock Rani's cage.",
+  "losing_condition": "Sheru Bhai's health reaches 0 HP during combat or from environmental hazards.",
+  "player_mode": "single_player",
+  "supported_orientations": [
+    "landscape"
+  ],
+  "input_methods": [
+    "touch",
+    "keyboard",
+    "dpad"
+  ],
+  "score_options": {
+    "score_type": "points",
+    "score_order": "higher_is_better"
+  },
+  "low_end_device_support": true,
+  "mobile_playable": true,
+  "tv_playable": true,
+  "content_descriptors": [
+    "violence"
+  ],
+  "controls": [
+    {
+      "input": "A / D / Left-Right Arrows / Touch: Left-thumb floating analog stick",
+      "action": "Walk, sprint, and steer mid-air or wall-jump direction."
+    },
+    {
+      "input": "W / Up Arrow / Touch: Left-thumb stick Up",
+      "action": "Aim Uppercut Launcher with Melee Strike."
+    },
+    {
+      "input": "S / Down Arrow / Touch: Left-thumb stick Down",
+      "action": "Crouch under enemy gunfire, perform slide kick, or trigger Air Dive Slash."
+    },
+    {
+      "input": "Space / Touch: Right-thumb Jump (hold)",
+      "action": "Variable-height Jump, Double Jump, and Wall-Jump off vertical walls."
+    },
+    {
+      "input": "Z / J / Touch: Right-thumb Melee (tap)",
+      "action": "Sword 3-hit combo or Combat Knife rapid crit-bleed double slash."
+    },
+    {
+      "input": "X / K / Touch: Right-thumb Shoot (tap)",
+      "action": "Aim and fire equipped Pistol or collected firearm (SMG, Shotgun, Marksman Rifle) using collected ammo."
+    },
+    {
+      "input": "Shift / C / L / Touch: Right-thumb Dodge (tap)",
+      "action": "Tactical Dodge Roll with invulnerability frames and counter-crit window."
+    },
+    {
+      "input": "Q / E / HUD Gun Pill",
+      "action": "Cycle between collected firearms."
+    },
+    {
+      "input": "F / Tab / HUD Knife Slot",
+      "action": "Toggle active melee weapon between Sword and collected Combat Knife."
+    },
+    {
+      "input": "G / HUD Drop Button",
+      "action": "Drop the Combat Knife back onto the floor if needed."
+    }
+  ],
+  "sections": [
+    {
+      "title": "Touch Controls Plan",
+      "content": "Left thumb uses a floating analog stick for horizontal movement, crouch/dive-slash down, and uppercut aim up. Right thumb uses one held Jump button for variable jump height alongside compact timed-tap buttons for Melee (Sword/Knife), Shoot (Pistol/Guns), and Dodge Roll, while the top HUD provides responsive tappable pills to cycle firearms, toggle the floor-picked Combat Knife, or drop the Knife.",
+      "summary": "Left-thumb floating analog stick with right-thumb jump, Melee, Shoot, and Dodge taps plus responsive HUD weapon pills."
+    },
+    {
+      "title": "Design Pillars",
+      "content": "1. Grounded Action Arsenal: Sheru Bhai fights purely with steel blades, firearms, ammo pickups, and physical martial arts with zero magic. 2. Dodge & Counter: Read enemy laser sights and boss telegraphs to dodge-roll for counter-damage windows. 3. Vertical Pursuit: Bosses and fighters actively trace Sheru onto upper tiles and down to ground floors.",
+      "summary": "Tactical sword-and-gun action, dodge-driven boss duels, and classic 16-bit verticality."
+    },
+    {
+      "title": "Core Loop",
+      "content": "Sheru traverses horizontal and vertical routes, smashes crates for Chai Shakes (+HP), Vitality Medkits (+Max HP), Ammo Boxes, and Weapon Crates, clears camera-locked ambush waves ('GO >>' prompt on clear), defeats platform-chasing bosses, and storms Level 4 to defeat Don Kaal and free Rani.",
+      "summary": "Traverse multi-tiered zones, collect ammo, weapons, and Max-HP upgrades, clear waves, and rescue Rani."
+    },
+    {
+      "title": "Core Mechanics & Hero FSM",
+      "content": "Hero FSM includes Idle, Walk, Sprint, Jump & Double Jump (100ms coyote time, 120ms jump buffer, variable height), Wall-Slide & Wall-Jump with friction sparks, Tactical Dodge Roll with i-frames and counter-crit bonus, Crouch & Slide, Hurt/Knockback, and Victory Pose.",
+      "summary": "60Hz FSM with coyote time, jump buffering, wall-jumps, crouch/slide, and dodge roll."
+    },
+    {
+      "title": "Combat, Weapons & Special Powers",
+      "content": "Base stats: 120 starting Max HP (expandable via Vitality Medkit pickups). Primary Melee: Steel Sword / Titanium Katana (3-hit combo, Uppercut Launcher, Air Dive Slash). Firearms: Gold Pistol starter + collectible Syndicate SMG, Heavy Shotgun, and AP Marksman Rifle fueled by Ammo Box pickups. Secondary Weapon: Combat Knife found along the stage floor that can be equipped for fast crit/bleed slashes and dropped back onto the floor anytime via G or the HUD Drop button.",
+      "summary": "Sword combos, Pistol & collectible firearms with ammo economy, droppable floor Combat Knife, and Max-HP upgrades."
+    },
+    {
+      "title": "Movement & Scrolling Alignment",
+      "content": "Scrolling Axis: Horizontal left-to-right with multi-tiered vertical rooftop/shaft climbing. Asset Orientation: All characters and props use side-profile flip-rigid alignment facing right by default. Physics: 60Hz fixed timestep, AABB + one-way platforms, 40-70ms hitstop on heavy strikes. Camera: Smooth look-ahead follow clamped to zone bounds and combat lock-in arenas.",
+      "summary": "Left-to-right side-scrolling with vertical shafts and forward look-ahead camera."
+    },
+    {
+      "title": "Visual Hierarchy & Layering",
+      "content": "Layer 1 (0.15x): Dusk/neon skyline, giant full moon, searchlights. Layer 2 (0.4x): Bridges, water towers, 'OG SHERU' and 'KAAL CORP' billboards. Layer 3 (1.0x): Rooftops, fire escapes, cranes, subway tunnels, penthouse lasers. Layer 4 (1.15x): Drifting mist, neon rain, spotlights. Hazards and enemy wind-ups flash bright red/yellow for instant clarity.",
+      "summary": "4-layer 16-bit parallax cityscapes with high-contrast silhouettes and red/yellow telegraphs."
+    },
+    {
+      "title": "Level Progression & World Architecture",
+      "content": "Level 1 (Neon Market & Rooftops): Introduces platforming, breakable crates, street brawlers -> Mini-Boss: Kala Cheetah. Level 2 (Metro Construction & Cranes): Vertical crane shafts, moving girders, snipers -> Mini-Boss: Iron Rhino. Level 3 (Underground Subway & Docks): Hazard pits, ambush waves, toxic barrels -> Mini-Boss: Viper Queen. Level 4 (Kaal Tower Penthouse): Laser corridors, elite guards -> Main Boss: Don Kaal + Rani Rescue Cutscene.",
+      "summary": "Four interconnected side-scrolling zones culminating in Kaal Tower Penthouse."
+    },
+    {
+      "title": "Characters, Henchmen & Boss Roster",
+      "content": "Hero: Sheru Bhai (muscular white/golden-maned lion, tailored white-and-gold suit, aviator sunglasses, luxury watch, sword & pistol). Captive: Rani (golden lioness in royal gold-trimmed attire). Henchmen: Street Brawler, Neon Gunner (true-vector laser-sight aiming), Roof Ninja (aimed shurikens & wall-jumps), Heavy Riot Enforcer (front shield). Mini-Bosses: Kala Cheetah, Iron Rhino, Viper Queen, and Main Boss Don Kaal (2 phases) — all featuring vertical platform-tracing chase AI to climb after Sheru on upper tiles or drop down to pursue him.",
+      "summary": "Sheru Bhai, Rani, high-accuracy syndicate fighters, 3 platform-chasing mini-bosses, and 2-phase Don Kaal."
+    },
+    {
+      "title": "Fairness Tools",
+      "content": "All enemies display overhead HP bars and 300-450ms red/yellow telegraph flashes before attacking. Breakable crates reliably spawn Chai/Protein Shakes (+HP) before boss arenas. Combat lock-in zones clearly display a flashing 'GO >>' arrow upon wave clear.",
+      "summary": "Clear enemy attack wind-ups, boss HP bars, checkpoint saves, and 'GO >>' wave indicators."
+    },
+    {
+      "title": "Juice & Game Feel",
+      "content": "Anticipation Juice: Launch squash-and-stretch, sunglasses glint on idle and finishers, charge sparkles. State Change Juice: Golden afterimages during dashes and Rage Mode, floating damage numbers, combo counter pop. Impact Juice: 40-70ms hitstop, tiered screen shake, shockwave rings, synthesized 16-bit Web Audio punch/roar/laser SFX.",
+      "summary": "Hitstop freeze frames, white hit-flashes, golden dash afterimages, and retro Web Audio SFX."
+    },
+    {
+      "title": "Accessibility & Structural Integrity",
+      "content": "Flow: Title Screen -> Stage Intro Banner -> Gameplay & HUD (Sheru portrait, HP, Swagger, Combo, Boss HP) -> Pause/Restart -> Rescue Complete Cutscene (Score, Max Combo, Clear Time). Supports keyboard, gamepad, and responsive touch controls with high-contrast silhouettes.",
+      "summary": "Title screen, stage select/unlocks, pause/restart, responsive controls, and victory summary."
+    }
+  ]
+}

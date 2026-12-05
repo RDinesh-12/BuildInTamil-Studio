@@ -1,0 +1,5824 @@
+// tslint:disable
+/* eslint-disable */
+import {
+  Activity,
+  Heart,
+  HelpCircle,
+  Home,
+  Menu,
+  Play,
+  RotateCw,
+  Shield,
+  Sparkles,
+  Star,
+  Trophy,
+  Volume2,
+  VolumeX,
+} from 'lucide-react';
+import React, {useCallback, useEffect, useRef, useState} from 'react';
+import {getConfig} from './constants';
+import {
+  BossZoneDef,
+  CrateDrop,
+  EnemyKind,
+  LevelDef,
+  LEVELS,
+  PickupKind,
+  PlatformDef,
+} from './levels';
+import {
+  drawArenaBarrier,
+  drawCombatKnifePickup,
+  drawDonKaalGuardBarrier,
+  drawEnemyCombatVfx,
+  drawFirearmPickup,
+  drawGroundShadow,
+  drawGunshotVfx,
+  drawKatanaPickup,
+  drawKnifeFlurryArc,
+  drawMechanicalDrone,
+  drawRiotEnforcerShieldVfx,
+  drawSwordSlashArc,
+  drawVitalityMedkit,
+  FirearmStance,
+  getSheruGunWorldAnchors,
+} from './ProceduralSprites';
+import {
+  drawCityMidgroundParallax,
+  drawCoverBackground,
+  drawForegroundAtmosphere,
+  drawHazard,
+  drawMemoryCinemaVignette,
+  drawPeacefulStartBackdrop,
+  drawPlatform,
+  drawStagePropsOverlayStack,
+  getLaserPhase,
+} from './WorldLayers';
+import {BridgeSnapshot, playgamaBridge} from './utils/playgamaBridge';
+import {
+  SpriteActionConfig,
+  SpriteAnimationState,
+  SpriteRenderer,
+} from './SpriteRenderer';
+import {
+  approach,
+  createTouchState,
+  FloatingStick,
+  HoldButton,
+  shapeAxis,
+  TapButton,
+  useTouchMode,
+  useTouchReset,
+} from './TouchControls';
+import BackgroundMusic from './utils/BackgroundMusic';
+import {
+  clamp,
+  createFixedStepper,
+  drawAsset,
+  formatTime,
+  gameAudio,
+  MenuOverlay,
+  useAssets,
+  useInput,
+} from './utils/helper';
+import {
+  usePlayground,
+  usePlaygroundGameLifecycle,
+  usePlaygroundResume,
+  useRpc,
+} from './utils/usePlayground';
+
+interface CustomWindow extends Window {
+  canHandleBackKey?: boolean;
+}
+
+const BGM_STREET_URL = 'assets/audio/bgm_street_action.mp3';
+const BGM_BOSS_URL = 'assets/audio/bgm_boss_showdown.mp3';
+
+const ASSETS_MANIFEST: Record<string, string> = {
+  bg_neon_market: 'assets/images/bg_neon_market.png',
+  bg_metro_construction: 'assets/images/bg_metro_construction.png',
+  bg_subway_docks: 'assets/images/bg_subway_docks.png',
+  bg_kaal_penthouse: 'assets/images/bg_kaal_penthouse.png',
+  wooden_crate: 'assets/images/wooden_crate.png',
+  chai_shake: 'assets/images/chai_shake.png',
+  ammo_box: 'assets/images/ammo_box.png',
+  weapon_pickup: 'assets/images/weapon_pickup.png',
+  // Sheru Bhai
+  sheru_bhai_idle: 'assets/images/sheru_bhai_idle.png',
+  sheru_bhai_walk: 'assets/images/sheru_bhai_walk.png',
+  sheru_bhai_run: 'assets/images/sheru_bhai_run.png',
+  sheru_bhai_jump: 'assets/images/sheru_bhai_jump.png',
+  sheru_bhai_attack: 'assets/images/sheru_bhai_attack.png',
+  sheru_bhai_sword_attack: 'assets/images/sheru_bhai_sword_attack.png',
+  sheru_bhai_knife_attack: 'assets/images/sheru_bhai_knife_attack.png',
+  sheru_bhai_aerial_sword: 'assets/images/sheru_bhai_aerial_sword.png',
+  sheru_bhai_ground_slide: 'assets/images/sheru_bhai_ground_slide.png',
+  sheru_bhai_dodge_roll: 'assets/images/sheru_bhai_dodge_roll.png',
+  sheru_bhai_climb_wall: 'assets/images/sheru_bhai_climb_wall.png',
+  sheru_bhai_hurt: 'assets/images/sheru_bhai_hurt.png',
+  sheru_bhai_shoot_pistol: 'assets/images/sheru_bhai_shoot_pistol.png',
+  sheru_bhai_shoot_smg: 'assets/images/sheru_bhai_shoot_smg.png',
+  sheru_bhai_shoot_shotgun: 'assets/images/sheru_bhai_shoot_shotgun.png',
+  sheru_bhai_shoot_rifle: 'assets/images/sheru_bhai_shoot_rifle.png',
+  // Rani
+  rani_idle: 'assets/images/rani_idle.png',
+  rani_walk: 'assets/images/rani_walk.png',
+  rani_jump: 'assets/images/rani_jump.png',
+  // Street Brawler
+  street_brawler_idle: 'assets/images/street_brawler_idle.png',
+  street_brawler_walk: 'assets/images/street_brawler_walk.png',
+  street_brawler_attack: 'assets/images/street_brawler_attack.png',
+  street_brawler_hurt: 'assets/images/street_brawler_hurt.png',
+  street_brawler_death: 'assets/images/street_brawler_death.png',
+  // Neon Gunner
+  neon_gunner_idle: 'assets/images/neon_gunner_idle.png',
+  neon_gunner_walk: 'assets/images/neon_gunner_walk.png',
+  neon_gunner_shoot: 'assets/images/neon_gunner_shoot.png',
+  neon_gunner_hurt: 'assets/images/neon_gunner_hurt.png',
+  neon_gunner_death: 'assets/images/neon_gunner_death.png',
+  // Roof Ninja
+  roof_ninja_idle: 'assets/images/roof_ninja_idle.png',
+  roof_ninja_run: 'assets/images/roof_ninja_run.png',
+  roof_ninja_jump: 'assets/images/roof_ninja_jump.png',
+  roof_ninja_sword_attack: 'assets/images/roof_ninja_sword_attack.png',
+  roof_ninja_hurt: 'assets/images/roof_ninja_hurt.png',
+  roof_ninja_death: 'assets/images/roof_ninja_death.png',
+  // Heavy Riot Enforcer
+  riot_enforcer_idle: 'assets/images/riot_enforcer_idle.png',
+  riot_enforcer_walk: 'assets/images/riot_enforcer_walk.png',
+  riot_enforcer_attack: 'assets/images/riot_enforcer_attack.png',
+  riot_enforcer_hurt: 'assets/images/riot_enforcer_hurt.png',
+  riot_enforcer_death: 'assets/images/riot_enforcer_death.png',
+  // Kala Cheetah
+  kala_cheetah_idle: 'assets/images/kala_cheetah_idle.png',
+  kala_cheetah_run: 'assets/images/kala_cheetah_run.png',
+  kala_cheetah_jump: 'assets/images/kala_cheetah_jump.png',
+  kala_cheetah_attack: 'assets/images/kala_cheetah_attack.png',
+  kala_cheetah_hurt: 'assets/images/kala_cheetah_hurt.png',
+  kala_cheetah_death: 'assets/images/kala_cheetah_death.png',
+  // Iron Rhino
+  iron_rhino_idle: 'assets/images/iron_rhino_idle.png',
+  iron_rhino_walk: 'assets/images/iron_rhino_walk.png',
+  iron_rhino_run: 'assets/images/iron_rhino_run.png',
+  iron_rhino_attack: 'assets/images/iron_rhino_attack.png',
+  iron_rhino_hurt: 'assets/images/iron_rhino_hurt.png',
+  iron_rhino_death: 'assets/images/iron_rhino_death.png',
+  // Viper Queen
+  viper_queen_idle: 'assets/images/viper_queen_idle.png',
+  viper_queen_walk: 'assets/images/viper_queen_walk.png',
+  viper_queen_attack: 'assets/images/viper_queen_attack.png',
+  viper_queen_shoot: 'assets/images/viper_queen_shoot.png',
+  viper_queen_hurt: 'assets/images/viper_queen_hurt.png',
+  viper_queen_death: 'assets/images/viper_queen_death.png',
+  // Don Kaal
+  don_kaal_idle: 'assets/images/don_kaal_idle.png',
+  don_kaal_run: 'assets/images/don_kaal_run.png',
+  don_kaal_jump: 'assets/images/don_kaal_jump.png',
+  don_kaal_sword_attack: 'assets/images/don_kaal_sword_attack.png',
+  don_kaal_shoot: 'assets/images/don_kaal_shoot.png',
+  don_kaal_hurt: 'assets/images/don_kaal_hurt.png',
+  don_kaal_death: 'assets/images/don_kaal_death.png',
+};
+
+const SPRITE_FRAME = 512;
+
+const SHERU_SPRITE_CONFIGS: Record<string, SpriteActionConfig> = {
+  IDLE: {imageUrl: 'sheru_bhai_idle', totalFrames: 16, startFrame: 8, endFrame: 15, frameWidth: SPRITE_FRAME, frameHeight: SPRITE_FRAME, fps: 7, footOffsetY: 5},
+  WALK: {imageUrl: 'sheru_bhai_walk', totalFrames: 16, startFrame: 0, endFrame: 15, frameWidth: SPRITE_FRAME, frameHeight: SPRITE_FRAME, fps: 12, footOffsetY: 5},
+  RUN: {imageUrl: 'sheru_bhai_run', totalFrames: 16, startFrame: 4, endFrame: 15, frameWidth: SPRITE_FRAME, frameHeight: SPRITE_FRAME, fps: 16, footOffsetY: 5},
+  JUMP: {imageUrl: 'sheru_bhai_jump', totalFrames: 16, startFrame: 1, endFrame: 15, frameWidth: SPRITE_FRAME, frameHeight: SPRITE_FRAME, fps: 14, loop: false, footOffsetY: 5},
+  ATTACK: {imageUrl: 'sheru_bhai_attack', totalFrames: 16, startFrame: 3, endFrame: 12, frameWidth: SPRITE_FRAME, frameHeight: SPRITE_FRAME, fps: 26, footOffsetY: 5},
+  SWORD_ATTACK: {imageUrl: 'sheru_bhai_sword_attack', totalFrames: 16, startFrame: 3, endFrame: 10, frameWidth: SPRITE_FRAME, frameHeight: SPRITE_FRAME, fps: 28, footOffsetY: 5},
+  KNIFE_SLASH: {imageUrl: 'sheru_bhai_knife_attack', totalFrames: 16, startFrame: 0, endFrame: 7, frameWidth: SPRITE_FRAME, frameHeight: SPRITE_FRAME, fps: 36, loop: false, footOffsetY: 5},
+  KNIFE_THRUST: {imageUrl: 'sheru_bhai_knife_attack', totalFrames: 16, startFrame: 8, endFrame: 15, frameWidth: SPRITE_FRAME, frameHeight: SPRITE_FRAME, fps: 36, loop: false, footOffsetY: 5},
+  AERIAL_UPPERCUT: {imageUrl: 'sheru_bhai_aerial_sword', totalFrames: 16, startFrame: 0, endFrame: 7, frameWidth: SPRITE_FRAME, frameHeight: SPRITE_FRAME, fps: 22, loop: false, footOffsetY: 5},
+  AERIAL_DIVE: {imageUrl: 'sheru_bhai_aerial_sword', totalFrames: 16, startFrame: 8, endFrame: 15, frameWidth: SPRITE_FRAME, frameHeight: SPRITE_FRAME, fps: 22, loop: false, footOffsetY: 5},
+  CROUCH: {imageUrl: 'sheru_bhai_ground_slide', totalFrames: 16, startFrame: 0, endFrame: 3, frameWidth: SPRITE_FRAME, frameHeight: SPRITE_FRAME, fps: 10, loop: false, footOffsetY: 5},
+  GROUND_SLIDE: {imageUrl: 'sheru_bhai_ground_slide', totalFrames: 16, startFrame: 4, endFrame: 7, frameWidth: SPRITE_FRAME, frameHeight: SPRITE_FRAME, fps: 14, loop: false, footOffsetY: 5},
+  DODGE_ROLL: {imageUrl: 'sheru_bhai_dodge_roll', totalFrames: 16, startFrame: 0, endFrame: 15, frameWidth: SPRITE_FRAME, frameHeight: SPRITE_FRAME, fps: 42, loop: false, footOffsetY: 5},
+  DEATH: {imageUrl: 'sheru_bhai_ground_slide', totalFrames: 16, startFrame: 8, endFrame: 11, frameWidth: SPRITE_FRAME, frameHeight: SPRITE_FRAME, fps: 9, loop: false, footOffsetY: 5},
+  CLIMB_WALL: {imageUrl: 'sheru_bhai_climb_wall', totalFrames: 16, startFrame: 1, endFrame: 15, frameWidth: SPRITE_FRAME, frameHeight: SPRITE_FRAME, fps: 10, footOffsetY: 5},
+  HURT: {imageUrl: 'sheru_bhai_hurt', totalFrames: 16, startFrame: 1, endFrame: 6, frameWidth: SPRITE_FRAME, frameHeight: SPRITE_FRAME, fps: 14, loop: false, footOffsetY: 5},
+  // Integrated full-body gun actions (zero arm patch overlays!)
+  SHOOT_PISTOL_STAND: {imageUrl: 'sheru_bhai_shoot_pistol', totalFrames: 16, startFrame: 0, endFrame: 3, frameWidth: SPRITE_FRAME, frameHeight: SPRITE_FRAME, fps: 16, loop: false, footOffsetY: 5},
+  SHOOT_PISTOL_RUN: {imageUrl: 'sheru_bhai_shoot_pistol', totalFrames: 16, startFrame: 4, endFrame: 7, frameWidth: SPRITE_FRAME, frameHeight: SPRITE_FRAME, fps: 12, loop: true, footOffsetY: 5},
+  SHOOT_PISTOL_JUMP: {imageUrl: 'sheru_bhai_shoot_pistol', totalFrames: 16, startFrame: 8, endFrame: 11, frameWidth: SPRITE_FRAME, frameHeight: SPRITE_FRAME, fps: 10, loop: false, footOffsetY: 5},
+  SHOOT_PISTOL_CROUCH: {imageUrl: 'sheru_bhai_shoot_pistol', totalFrames: 16, startFrame: 12, endFrame: 15, frameWidth: SPRITE_FRAME, frameHeight: SPRITE_FRAME, fps: 10, loop: false, footOffsetY: 5},
+  SHOOT_SMG_STAND: {imageUrl: 'sheru_bhai_shoot_smg', totalFrames: 16, startFrame: 0, endFrame: 7, frameWidth: SPRITE_FRAME, frameHeight: SPRITE_FRAME, fps: 22, loop: true, footOffsetY: 5},
+  SHOOT_SMG_RUN: {imageUrl: 'sheru_bhai_shoot_smg', totalFrames: 16, startFrame: 8, endFrame: 11, frameWidth: SPRITE_FRAME, frameHeight: SPRITE_FRAME, fps: 14, loop: true, footOffsetY: 5},
+  SHOOT_SMG_CROUCH: {imageUrl: 'sheru_bhai_shoot_smg', totalFrames: 16, startFrame: 12, endFrame: 15, frameWidth: SPRITE_FRAME, frameHeight: SPRITE_FRAME, fps: 12, loop: false, footOffsetY: 5},
+  SHOOT_SHOTGUN_STAND: {imageUrl: 'sheru_bhai_shoot_shotgun', totalFrames: 16, startFrame: 0, endFrame: 7, frameWidth: SPRITE_FRAME, frameHeight: SPRITE_FRAME, fps: 14, loop: false, footOffsetY: 5},
+  SHOOT_SHOTGUN_RUN: {imageUrl: 'sheru_bhai_shoot_shotgun', totalFrames: 16, startFrame: 8, endFrame: 11, frameWidth: SPRITE_FRAME, frameHeight: SPRITE_FRAME, fps: 10, loop: true, footOffsetY: 5},
+  SHOOT_SHOTGUN_CROUCH: {imageUrl: 'sheru_bhai_shoot_shotgun', totalFrames: 16, startFrame: 12, endFrame: 15, frameWidth: SPRITE_FRAME, frameHeight: SPRITE_FRAME, fps: 10, loop: false, footOffsetY: 5},
+  SHOOT_RIFLE_STAND: {imageUrl: 'sheru_bhai_shoot_rifle', totalFrames: 16, startFrame: 0, endFrame: 7, frameWidth: SPRITE_FRAME, frameHeight: SPRITE_FRAME, fps: 12, loop: false, footOffsetY: 5},
+  SHOOT_RIFLE_CROUCH: {imageUrl: 'sheru_bhai_shoot_rifle', totalFrames: 16, startFrame: 8, endFrame: 11, frameWidth: SPRITE_FRAME, frameHeight: SPRITE_FRAME, fps: 10, loop: false, footOffsetY: 5},
+  SHOOT_RIFLE_JUMP: {imageUrl: 'sheru_bhai_shoot_rifle', totalFrames: 16, startFrame: 12, endFrame: 15, frameWidth: SPRITE_FRAME, frameHeight: SPRITE_FRAME, fps: 10, loop: false, footOffsetY: 5},
+};
+
+const RANI_SPRITE_CONFIGS: Record<string, SpriteActionConfig> = {
+  IDLE: {imageUrl: 'rani_idle', totalFrames: 16, startFrame: 0, endFrame: 15, frameWidth: SPRITE_FRAME, frameHeight: SPRITE_FRAME, fps: 7, footOffsetY: 5},
+  WALK: {imageUrl: 'rani_walk', totalFrames: 16, startFrame: 0, endFrame: 14, frameWidth: SPRITE_FRAME, frameHeight: SPRITE_FRAME, fps: 10, footOffsetY: 5},
+  JUMP: {imageUrl: 'rani_jump', totalFrames: 16, startFrame: 1, endFrame: 14, frameWidth: SPRITE_FRAME, frameHeight: SPRITE_FRAME, fps: 13, footOffsetY: 5},
+};
+
+const ENEMY_SPRITE_CONFIGS: Record<string, Record<string, SpriteActionConfig>> = {
+  street_brawler: {
+    IDLE: {imageUrl: 'street_brawler_idle', totalFrames: 16, startFrame: 8, endFrame: 15, frameWidth: 512, frameHeight: 512, fps: 7, footOffsetY: 5},
+    WALK: {imageUrl: 'street_brawler_walk', totalFrames: 16, startFrame: 0, endFrame: 15, frameWidth: 512, frameHeight: 512, fps: 10, footOffsetY: 5},
+    ATTACK: {imageUrl: 'street_brawler_attack', totalFrames: 16, startFrame: 1, endFrame: 12, frameWidth: 512, frameHeight: 512, fps: 18, footOffsetY: 5},
+    HURT: {imageUrl: 'street_brawler_hurt', totalFrames: 16, startFrame: 0, endFrame: 15, frameWidth: 512, frameHeight: 512, fps: 12, loop: false, footOffsetY: 5},
+    DEATH: {imageUrl: 'street_brawler_death', totalFrames: 16, startFrame: 1, endFrame: 15, frameWidth: 512, frameHeight: 512, fps: 14, loop: false, footOffsetY: 5},
+  },
+  neon_gunner: {
+    IDLE: {imageUrl: 'neon_gunner_idle', totalFrames: 16, startFrame: 0, endFrame: 15, frameWidth: 512, frameHeight: 512, fps: 8, footOffsetY: 5},
+    WALK: {imageUrl: 'neon_gunner_walk', totalFrames: 16, startFrame: 0, endFrame: 15, frameWidth: 512, frameHeight: 512, fps: 10, footOffsetY: 5},
+    SHOOT: {imageUrl: 'neon_gunner_shoot', totalFrames: 16, startFrame: 3, endFrame: 15, frameWidth: 512, frameHeight: 512, fps: 20, footOffsetY: 5},
+    HURT: {imageUrl: 'neon_gunner_hurt', totalFrames: 16, startFrame: 0, endFrame: 15, frameWidth: 512, frameHeight: 512, fps: 12, loop: false, footOffsetY: 5},
+    DEATH: {imageUrl: 'neon_gunner_death', totalFrames: 16, startFrame: 0, endFrame: 15, frameWidth: 512, frameHeight: 512, fps: 14, loop: false, footOffsetY: 5},
+  },
+  roof_ninja: {
+    IDLE: {imageUrl: 'roof_ninja_idle', totalFrames: 16, startFrame: 0, endFrame: 15, frameWidth: 512, frameHeight: 512, fps: 8, footOffsetY: 5},
+    RUN: {imageUrl: 'roof_ninja_run', totalFrames: 16, startFrame: 0, endFrame: 15, frameWidth: 512, frameHeight: 512, fps: 16, footOffsetY: 5},
+    JUMP: {imageUrl: 'roof_ninja_jump', totalFrames: 16, startFrame: 0, endFrame: 15, frameWidth: 512, frameHeight: 512, fps: 16, footOffsetY: 5},
+    SWORD_ATTACK: {imageUrl: 'roof_ninja_sword_attack', totalFrames: 16, startFrame: 2, endFrame: 13, frameWidth: 512, frameHeight: 512, fps: 20, footOffsetY: 5},
+    HURT: {imageUrl: 'roof_ninja_hurt', totalFrames: 16, startFrame: 0, endFrame: 15, frameWidth: 512, frameHeight: 512, fps: 12, loop: false, footOffsetY: 5},
+    DEATH: {imageUrl: 'roof_ninja_death', totalFrames: 16, startFrame: 0, endFrame: 15, frameWidth: 512, frameHeight: 512, fps: 16, loop: false, footOffsetY: 5},
+  },
+  heavy_riot_enforcer: {
+    IDLE: {imageUrl: 'riot_enforcer_idle', totalFrames: 16, startFrame: 0, endFrame: 15, frameWidth: 512, frameHeight: 512, fps: 8, footOffsetY: 5},
+    WALK: {imageUrl: 'riot_enforcer_walk', totalFrames: 16, startFrame: 0, endFrame: 15, frameWidth: 512, frameHeight: 512, fps: 10, footOffsetY: 5},
+    ATTACK: {imageUrl: 'riot_enforcer_attack', totalFrames: 16, startFrame: 0, endFrame: 15, frameWidth: 512, frameHeight: 512, fps: 18, footOffsetY: 5},
+    HURT: {imageUrl: 'riot_enforcer_hurt', totalFrames: 16, startFrame: 0, endFrame: 15, frameWidth: 512, frameHeight: 512, fps: 12, loop: false, footOffsetY: 5},
+    DEATH: {imageUrl: 'riot_enforcer_death', totalFrames: 16, startFrame: 0, endFrame: 15, frameWidth: 512, frameHeight: 512, fps: 16, loop: false, footOffsetY: 5},
+  },
+  kala_cheetah: {
+    IDLE: {imageUrl: 'kala_cheetah_idle', totalFrames: 16, startFrame: 0, endFrame: 15, frameWidth: 512, frameHeight: 512, fps: 9, footOffsetY: 5},
+    RUN: {imageUrl: 'kala_cheetah_run', totalFrames: 16, startFrame: 0, endFrame: 15, frameWidth: 512, frameHeight: 512, fps: 17, footOffsetY: 5},
+    JUMP: {imageUrl: 'kala_cheetah_jump', totalFrames: 16, startFrame: 0, endFrame: 15, frameWidth: 512, frameHeight: 512, fps: 16, footOffsetY: 5},
+    SWORD_ATTACK: {imageUrl: 'kala_cheetah_attack', totalFrames: 16, startFrame: 2, endFrame: 13, frameWidth: 512, frameHeight: 512, fps: 22, footOffsetY: 5},
+    HURT: {imageUrl: 'kala_cheetah_hurt', totalFrames: 16, startFrame: 0, endFrame: 15, frameWidth: 512, frameHeight: 512, fps: 12, loop: false, footOffsetY: 5},
+    DEATH: {imageUrl: 'kala_cheetah_death', totalFrames: 16, startFrame: 0, endFrame: 15, frameWidth: 512, frameHeight: 512, fps: 16, loop: false, footOffsetY: 5},
+  },
+  iron_rhino: {
+    IDLE: {imageUrl: 'iron_rhino_idle', totalFrames: 16, startFrame: 0, endFrame: 15, frameWidth: 512, frameHeight: 512, fps: 8, footOffsetY: 5},
+    WALK: {imageUrl: 'iron_rhino_walk', totalFrames: 16, startFrame: 0, endFrame: 15, frameWidth: 512, frameHeight: 512, fps: 10, footOffsetY: 5},
+    RUN: {imageUrl: 'iron_rhino_run', totalFrames: 16, startFrame: 0, endFrame: 15, frameWidth: 512, frameHeight: 512, fps: 16, footOffsetY: 5},
+    ATTACK: {imageUrl: 'iron_rhino_attack', totalFrames: 16, startFrame: 5, endFrame: 15, frameWidth: 512, frameHeight: 512, fps: 18, footOffsetY: 5},
+    HURT: {imageUrl: 'iron_rhino_hurt', totalFrames: 16, startFrame: 10, endFrame: 11, frameWidth: 512, frameHeight: 512, fps: 8, loop: false, footOffsetY: 5},
+    DEATH: {imageUrl: 'iron_rhino_death', totalFrames: 16, startFrame: 0, endFrame: 15, frameWidth: 512, frameHeight: 512, fps: 16, loop: false, footOffsetY: 5},
+  },
+  viper_queen: {
+    IDLE: {imageUrl: 'viper_queen_idle', totalFrames: 16, startFrame: 3, endFrame: 7, frameWidth: 512, frameHeight: 512, fps: 6, footOffsetY: 5},
+    WALK: {imageUrl: 'viper_queen_walk', totalFrames: 16, startFrame: 0, endFrame: 15, frameWidth: 512, frameHeight: 512, fps: 10, footOffsetY: 5},
+    ATTACK: {imageUrl: 'viper_queen_attack', totalFrames: 16, startFrame: 0, endFrame: 15, frameWidth: 512, frameHeight: 512, fps: 18, footOffsetY: 5},
+    SHOOT: {imageUrl: 'viper_queen_shoot', totalFrames: 16, startFrame: 1, endFrame: 15, frameWidth: 512, frameHeight: 512, fps: 18, footOffsetY: 5},
+    HURT: {imageUrl: 'viper_queen_hurt', totalFrames: 16, startFrame: 1, endFrame: 6, frameWidth: 512, frameHeight: 512, fps: 14, loop: false, footOffsetY: 5},
+    DEATH: {imageUrl: 'viper_queen_death', totalFrames: 16, startFrame: 0, endFrame: 15, frameWidth: 512, frameHeight: 512, fps: 16, loop: false, footOffsetY: 5},
+  },
+  don_kaal: {
+    IDLE: {imageUrl: 'don_kaal_idle', totalFrames: 16, startFrame: 0, endFrame: 9, frameWidth: 512, frameHeight: 512, fps: 8, footOffsetY: 5},
+    GUARD: {imageUrl: 'don_kaal_idle', totalFrames: 16, startFrame: 10, endFrame: 15, frameWidth: 512, frameHeight: 512, fps: 10, footOffsetY: 5},
+    RUN: {imageUrl: 'don_kaal_run', totalFrames: 16, startFrame: 0, endFrame: 15, frameWidth: 512, frameHeight: 512, fps: 16, footOffsetY: 5},
+    JUMP: {imageUrl: 'don_kaal_jump', totalFrames: 16, startFrame: 1, endFrame: 14, frameWidth: 512, frameHeight: 512, fps: 16, footOffsetY: 5},
+    SWORD_ATTACK: {imageUrl: 'don_kaal_sword_attack', totalFrames: 16, startFrame: 3, endFrame: 11, frameWidth: 512, frameHeight: 512, fps: 20, footOffsetY: 5},
+    SHOOT: {imageUrl: 'don_kaal_shoot', totalFrames: 16, startFrame: 1, endFrame: 15, frameWidth: 512, frameHeight: 512, fps: 20, footOffsetY: 5},
+    HURT: {imageUrl: 'don_kaal_hurt', totalFrames: 16, startFrame: 1, endFrame: 15, frameWidth: 512, frameHeight: 512, fps: 12, loop: false, footOffsetY: 5},
+    DEATH: {imageUrl: 'don_kaal_death', totalFrames: 16, startFrame: 0, endFrame: 15, frameWidth: 512, frameHeight: 512, fps: 10, loop: false, footOffsetY: 5},
+  },
+};
+
+function resolveSheruShootAction(p: PlayerState): {action: string; stance: FirearmStance} {
+  const stance: FirearmStance = p.crouching
+    ? 'CROUCH'
+    : !p.grounded
+      ? 'JUMP'
+      : Math.abs(p.vx) > 25
+        ? 'RUN'
+        : 'STAND';
+
+  if (p.equippedGun === 'syndicate_smg') {
+    return {
+      stance,
+      action:
+        stance === 'CROUCH'
+          ? 'SHOOT_SMG_CROUCH'
+          : stance === 'RUN' || stance === 'JUMP'
+            ? 'SHOOT_SMG_RUN'
+            : 'SHOOT_SMG_STAND',
+    };
+  }
+  if (p.equippedGun === 'heavy_shotgun') {
+    return {
+      stance,
+      action:
+        stance === 'CROUCH'
+          ? 'SHOOT_SHOTGUN_CROUCH'
+          : stance === 'RUN' || stance === 'JUMP'
+            ? 'SHOOT_SHOTGUN_RUN'
+            : 'SHOOT_SHOTGUN_STAND',
+    };
+  }
+  if (p.equippedGun === 'marksman_rifle') {
+    return {
+      stance,
+      action:
+        stance === 'CROUCH'
+          ? 'SHOOT_RIFLE_CROUCH'
+          : stance === 'JUMP'
+            ? 'SHOOT_RIFLE_JUMP'
+            : 'SHOOT_RIFLE_STAND',
+    };
+  }
+  return {
+    stance,
+    action:
+      stance === 'CROUCH'
+        ? 'SHOOT_PISTOL_CROUCH'
+        : stance === 'JUMP'
+          ? 'SHOOT_PISTOL_JUMP'
+          : stance === 'RUN'
+            ? 'SHOOT_PISTOL_RUN'
+            : 'SHOOT_PISTOL_STAND',
+  };
+}
+
+type GunId = 'gold_pistol' | 'syndicate_smg' | 'heavy_shotgun' | 'marksman_rifle';
+
+interface GunSpec {
+  id: GunId;
+  name: string;
+  shortName: string;
+  maxAmmo: number;
+  startAmmo: number;
+  pickupAmmo: number;
+  fireCooldown: number;
+  damage: number;
+  speed: number;
+  pellets: number;
+  spread: number;
+  piercing: boolean;
+  armorBreak: boolean;
+  color: string;
+}
+
+const GUN_ORDER: GunId[] = ['gold_pistol', 'syndicate_smg', 'heavy_shotgun', 'marksman_rifle'];
+
+const GUN_SPECS: Record<GunId, GunSpec> = {
+  gold_pistol: {
+    id: 'gold_pistol',
+    name: 'Gold Pistol',
+    shortName: 'PISTOL',
+    maxAmmo: 16,
+    startAmmo: 10,
+    pickupAmmo: 10,
+    fireCooldown: 0.24,
+    damage: 20,
+    speed: 840,
+    pellets: 1,
+    spread: 0.02,
+    piercing: false,
+    armorBreak: false,
+    color: '#fbbf24',
+  },
+  syndicate_smg: {
+    id: 'syndicate_smg',
+    name: 'Syndicate SMG',
+    shortName: 'SMG',
+    maxAmmo: 60,
+    startAmmo: 40,
+    pickupAmmo: 32,
+    fireCooldown: 0.09,
+    damage: 12,
+    speed: 870,
+    pellets: 1,
+    spread: 0.07,
+    piercing: false,
+    armorBreak: false,
+    color: '#38bdf8',
+  },
+  heavy_shotgun: {
+    id: 'heavy_shotgun',
+    name: 'Heavy Shotgun',
+    shortName: 'SHOTGUN',
+    maxAmmo: 16,
+    startAmmo: 12,
+    pickupAmmo: 8,
+    fireCooldown: 0.52,
+    damage: 12,
+    speed: 750,
+    pellets: 5,
+    spread: 0.24,
+    piercing: false,
+    armorBreak: true,
+    color: '#f97316',
+  },
+  marksman_rifle: {
+    id: 'marksman_rifle',
+    name: 'AP Marksman Rifle',
+    shortName: 'AP RIFLE',
+    maxAmmo: 14,
+    startAmmo: 10,
+    pickupAmmo: 8,
+    fireCooldown: 0.45,
+    damage: 46,
+    speed: 1080,
+    pellets: 1,
+    spread: 0,
+    piercing: true,
+    armorBreak: true,
+    color: '#a7f3d0',
+  },
+};
+
+interface RuntimePlatform extends PlatformDef {
+  baseX: number;
+  baseY: number;
+  dx: number;
+  dy: number;
+}
+
+interface RuntimeCrate {
+  id: string;
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  hp: number;
+  drop: CrateDrop;
+  broken: boolean;
+  hitFlash: number;
+}
+
+interface PickupItem {
+  id: string;
+  kind: PickupKind;
+  x: number;
+  y: number;
+  vx?: number;
+  vy: number;
+  w: number;
+  h: number;
+  bobOffset: number;
+  collected: boolean;
+  rePickupCooldown?: number;
+  bounced?: boolean;
+}
+
+interface Projectile {
+  id: string;
+  fromPlayer: boolean;
+  kind: 'bullet' | 'laser' | 'shuriken' | 'acid' | 'gold_bullet' | 'shockwave';
+  x: number;
+  y: number;
+  prevX: number;
+  prevY: number;
+  spawnX?: number;
+  spawnY?: number;
+  vx: number;
+  vy: number;
+  radius: number;
+  damage: number;
+  ttl: number;
+  color: string;
+  piercing?: boolean;
+  armorBreak?: boolean;
+  hitIds?: Set<string>;
+}
+
+interface SlashArcVfx {
+  x: number;
+  y: number;
+  facingRight: boolean;
+  kind: 'SLASH_1' | 'SLASH_2' | 'SLASH_3' | 'UPPERCUT' | 'DIVE_SLASH' | 'KNIFE_1' | 'KNIFE_2';
+  isKatana: boolean;
+  ttl: number;
+  maxTtl: number;
+}
+
+interface Particle {
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  size: number;
+  color: string;
+  alpha: number;
+  ttl: number;
+  maxTtl: number;
+  gravity?: number;
+  isShell?: boolean;
+  rot?: number;
+  vRot?: number;
+}
+
+interface FloatingText {
+  x: number;
+  y: number;
+  vy: number;
+  text: string;
+  color: string;
+  ttl: number;
+  scale: number;
+}
+
+interface Afterimage {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  facingRight: boolean;
+  action: string;
+  frame: number;
+  alpha: number;
+}
+
+interface RuntimeEnemy {
+  id: string;
+  kind: EnemyKind;
+  isBoss: boolean;
+  isDrone: boolean;
+  name: string;
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  drawSize: number;
+  vx: number;
+  vy: number;
+  hp: number;
+  maxHp: number;
+  damage: number;
+  facingRight: boolean;
+  grounded: boolean;
+  standingOnOneWay: boolean;
+  dropThroughTimer: number;
+  jumpCooldown: number;
+  patrolMinX: number;
+  patrolMaxX: number;
+  aiState:
+    | 'PATROL'
+    | 'CHASE'
+    | 'TELEGRAPH'
+    | 'ATTACK'
+    | 'COOLDOWN'
+    | 'EVADE'
+    | 'STUNNED'
+    | 'HURT'
+    | 'DEATH';
+  aiTimer: number;
+  attackPattern: number;
+  attackKind?: 'MELEE' | 'SHOOT' | 'SLAM' | 'WHIP' | 'ACID' | 'SUMMON' | 'CHARGE';
+  evadeCooldown: number;
+  evadeTimer: number;
+  hasHitThisSwing: boolean;
+  shieldIntact: boolean;
+  guardTimer: number;
+  aimAngle: number;
+  aimLaserActive: boolean;
+  hitFlash: number;
+  hurtTimer: number;
+  deathTimer: number;
+  bleedTimer: number;
+  bleedTickTimer: number;
+  phase2: boolean;
+  anim: SpriteAnimationState;
+  spawnedFromWave?: boolean;
+  auraHex?: string;
+  slamTargetX?: number;
+  slamTargetY?: number;
+}
+
+interface PlayerState {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  drawSize: number;
+  vx: number;
+  vy: number;
+  facingRight: boolean;
+  grounded: boolean;
+  coyoteTimer: number;
+  jumpBufferTimer: number;
+  jumpCount: number;
+  wallSlideDir: -1 | 0 | 1;
+  wallCoyoteTimer: number;
+  lastWallDir: -1 | 0 | 1;
+  wallJumpLockTimer: number;
+  crouching: boolean;
+  slideTimer: number;
+  slideHasHitIds: Set<string>;
+  dashTimer: number;
+  dashCooldown: number;
+  dodgeRewardedThisDash: boolean;
+  dodgeCounterTimer: number;
+  meleeBufferTimer: number;
+  dodgeBufferTimer: number;
+  attackTimer: number;
+  attackDuration: number;
+  attackKind: 'NONE' | 'SLASH_1' | 'SLASH_2' | 'SLASH_3' | 'UPPERCUT' | 'DIVE_SLASH' | 'KNIFE_1' | 'KNIFE_2';
+  comboStep: number;
+  knifeComboStep: number;
+  comboWindow: number;
+  attackHasHitIds: Set<string>;
+  swordTier: 1 | 2;
+  hasKnife: boolean;
+  activeMelee: 'sword' | 'knife';
+  unlockedGuns: GunId[];
+  equippedGun: GunId;
+  ammo: Record<GunId, number>;
+  gunCooldown: number;
+  gunPoseTimer: number;
+  muzzleFlashTimer: number;
+  aimAngle: number;
+  hp: number;
+  maxHp: number;
+  invulnTimer: number;
+  hurtTimer: number;
+  deathTimer: number;
+  hitFlash: number;
+  glintTimer: number;
+  squashX: number;
+  squashY: number;
+  anim: SpriteAnimationState;
+}
+
+interface WorldRuntime {
+  levelDef: LevelDef;
+  time: number;
+  camX: number;
+  camLookAheadX: number;
+  hitstop: number;
+  trauma: number;
+  shakeClock: number;
+  shakeTime: number;
+  shakeIntensity: number;
+  platforms: RuntimePlatform[];
+  crates: RuntimeCrate[];
+  pickups: PickupItem[];
+  enemies: RuntimeEnemy[];
+  projectiles: Projectile[];
+  slashArcs: SlashArcVfx[];
+  particles: Particle[];
+  floatingTexts: FloatingText[];
+  afterimages: Afterimage[];
+  ambushState: 'WAITING' | 'ACTIVE' | 'CLEARED';
+  goPromptTimer: number;
+  bossState: 'WAITING' | 'ACTIVE' | 'DEFEATED';
+  activeBossId: string | null;
+  arenaLockMinX: number | null;
+  arenaLockMaxX: number | null;
+  whipVisual: {x1: number; y1: number; x2: number; y2: number; ttl: number} | null;
+  cutsceneActive: boolean;
+  cutsceneTimer: number;
+  memoryTimer: number;
+  memoryTotal: number;
+  memoryZoneId: number;
+  raniPos: {x: number; y: number; vy: number; facingRight: boolean; cageBroken: boolean; anim: SpriteAnimationState};
+  comboCount: number;
+  comboDecay: number;
+  maxCombo: number;
+  runTimeSec: number;
+  stageClearTimer: number;
+}
+
+interface HudSnapshot {
+  hp: number;
+  maxHp: number;
+  gunName: string;
+  gunShort: string;
+  gunId: GunId;
+  ammo: number;
+  maxAmmo: number;
+  swordTier: 1 | 2;
+  hasKnife: boolean;
+  activeMelee: 'sword' | 'knife';
+  unlockedGunsCount: number;
+  dodgeCounterActive: boolean;
+  combo: number;
+  maxCombo: number;
+  bossName: string | null;
+  bossTitle: string | null;
+  bossHp: number;
+  bossMaxHp: number;
+  runTimeSec: number;
+  stageBanner: string | null;
+  cutsceneCaption: string | null;
+}
+
+function aabbOverlap(
+  ax: number,
+  ay: number,
+  aw: number,
+  ah: number,
+  bx: number,
+  by: number,
+  bw: number,
+  bh: number,
+): boolean {
+  return ax < bx + bw && ax + aw > bx && ay < by + bh && ay + ah > by;
+}
+
+function segmentIntersectsRect(
+  x1: number,
+  y1: number,
+  x2: number,
+  y2: number,
+  rx: number,
+  ry: number,
+  rw: number,
+  rh: number,
+): boolean {
+  const minX = rx;
+  const maxX = rx + rw;
+  const minY = ry;
+  const maxY = ry + rh;
+  const steps = 10;
+  for (let i = 0; i <= steps; i++) {
+    const t = i / steps;
+    const px = x1 + (x2 - x1) * t;
+    const py = y1 + (y2 - y1) * t;
+    if (px >= minX && px <= maxX && py >= minY && py <= maxY) return true;
+  }
+  return false;
+}
+
+function addTrauma(w: WorldRuntime, amount: number) {
+  w.trauma = Math.min(1, w.trauma + amount);
+}
+
+function hudChanged(a: HudSnapshot, b: HudSnapshot): boolean {
+  return (
+    a.hp !== b.hp ||
+    a.maxHp !== b.maxHp ||
+    a.gunId !== b.gunId ||
+    a.ammo !== b.ammo ||
+    a.maxAmmo !== b.maxAmmo ||
+    a.swordTier !== b.swordTier ||
+    a.hasKnife !== b.hasKnife ||
+    a.activeMelee !== b.activeMelee ||
+    a.unlockedGunsCount !== b.unlockedGunsCount ||
+    a.dodgeCounterActive !== b.dodgeCounterActive ||
+    a.combo !== b.combo ||
+    a.maxCombo !== b.maxCombo ||
+    a.bossName !== b.bossName ||
+    a.bossTitle !== b.bossTitle ||
+    a.bossHp !== b.bossHp ||
+    a.bossMaxHp !== b.bossMaxHp ||
+    Math.floor(a.runTimeSec) !== Math.floor(b.runTimeSec) ||
+    a.stageBanner !== b.stageBanner ||
+    a.cutsceneCaption !== b.cutsceneCaption
+  );
+}
+
+function getPickupDimensions(kind: PickupKind): {w: number; h: number} {
+  if (kind === 'ammo') {
+    return {w: getConfig('assetAmmoBoxWidth'), h: getConfig('assetAmmoBoxHeight')};
+  }
+  if (kind === 'weapon') {
+    return {w: getConfig('assetWeaponPickupWidth'), h: getConfig('assetWeaponPickupHeight')};
+  }
+  if (kind === 'vitality') {
+    return {w: 36, h: 32};
+  }
+  if (kind === 'knife') {
+    return {w: 42, h: 28};
+  }
+  return {w: getConfig('assetChaiShakeWidth'), h: getConfig('assetChaiShakeHeight')};
+}
+
+function createEnemy(def: {
+  id: string;
+  kind: EnemyKind;
+  x: number;
+  y: number;
+  patrolMinX?: number;
+  patrolMaxX?: number;
+  spawnedFromWave?: boolean;
+  isDrone?: boolean;
+  isBoss?: boolean;
+  customName?: string;
+  hpScale?: number;
+  auraHex?: string;
+}): RuntimeEnemy {
+  const stats: Record<
+    EnemyKind,
+    {w: number; h: number; drawSize: number; hp: number; dmg: number; name: string; boss: boolean}
+  > = {
+    street_brawler: {w: 48, h: 86, drawSize: 108, hp: 45, dmg: 11, name: 'Street Brawler', boss: false},
+    neon_gunner: {w: 44, h: 86, drawSize: 108, hp: 36, dmg: 13, name: 'Neon Gunner', boss: false},
+    roof_ninja: {w: 44, h: 82, drawSize: 106, hp: 50, dmg: 15, name: 'Roof Ninja', boss: false},
+    heavy_riot_enforcer: {w: 58, h: 92, drawSize: 114, hp: 85, dmg: 20, name: 'Riot Enforcer', boss: false},
+    kala_cheetah: {w: 62, h: 98, drawSize: 118, hp: 280, dmg: 19, name: 'KALA CHEETAH', boss: true},
+    iron_rhino: {w: 84, h: 118, drawSize: 146, hp: 420, dmg: 28, name: 'IRON RHINO', boss: true},
+    viper_queen: {w: 64, h: 108, drawSize: 132, hp: 340, dmg: 22, name: 'VIPER QUEEN', boss: true},
+    don_kaal: {w: 76, h: 122, drawSize: 150, hp: 680, dmg: 30, name: 'DON KAAL', boss: true},
+  };
+  const s = stats[def.kind];
+  const isDrone = Boolean(def.isDrone);
+  const isBoss = (def.isBoss ?? s.boss) && !isDrone;
+  const scaledHp = isDrone ? 30 : Math.round(s.hp * (def.hpScale ?? 1));
+  const scaledSize = isBoss && !s.boss ? Math.round(s.drawSize * 1.24) : isDrone ? 46 : s.drawSize;
+  const scaledW = isBoss && !s.boss ? Math.round(s.w * 1.22) : isDrone ? 44 : s.w;
+  const scaledH = isBoss && !s.boss ? Math.round(s.h * 1.22) : isDrone ? 34 : s.h;
+  return {
+    id: def.id,
+    kind: def.kind,
+    isBoss,
+    isDrone,
+    name: isDrone ? 'Viper Drone' : (def.customName ?? s.name),
+    x: def.x,
+    y: def.y,
+    w: scaledW,
+    h: scaledH,
+    drawSize: scaledSize,
+    vx: 0,
+    vy: 0,
+    hp: scaledHp,
+    maxHp: scaledHp,
+    damage: isDrone ? 14 : isBoss ? Math.max(22, s.dmg) : s.dmg,
+    facingRight: false,
+    grounded: false,
+    standingOnOneWay: false,
+    dropThroughTimer: 0,
+    jumpCooldown: 0,
+    patrolMinX: def.patrolMinX ?? def.x - 160,
+    patrolMaxX: def.patrolMaxX ?? def.x + 160,
+    aiState: 'PATROL',
+    aiTimer: 0.4 + Math.random() * 0.35,
+    attackPattern: 0,
+    evadeCooldown: 1.0 + Math.random() * 0.5,
+    evadeTimer: 0,
+    hasHitThisSwing: false,
+    shieldIntact: def.kind === 'heavy_riot_enforcer' && !isDrone,
+    guardTimer: 0,
+    aimAngle: Math.PI,
+    aimLaserActive: false,
+    hitFlash: 0,
+    hurtTimer: 0,
+    deathTimer: 0,
+    bleedTimer: 0,
+    bleedTickTimer: 0,
+    phase2: false,
+    anim: {currentAction: 'IDLE', currentFrame: 0, timer: 0},
+    spawnedFromWave: def.spawnedFromWave,
+    auraHex: def.auraHex,
+  };
+}
+
+export default function App() {
+  const canvasRef = useRef<HTMLCanvasElement>(null);
+  const canvasContainerRef = useRef<HTMLDivElement>(null);
+  const viewportRef = useRef({
+    cssW: 1280,
+    cssH: 720,
+    viewW: 1280,
+    viewH: 720,
+    camY: 0,
+  });
+  const stepperRef = useRef<ReturnType<typeof createFixedStepper> | undefined>(undefined);
+  const lastCancelRef = useRef(false);
+
+  const {sdk, isReady} = usePlayground();
+  const [exitChat] = useRpc<Record<string, unknown>, void>('ExitChat');
+  const {assets, isReady: assetsReady} = useAssets(ASSETS_MANIFEST);
+
+  const canvasWidth = getConfig('baseCanvasWidth') as number;
+  const canvasHeight = getConfig('baseCanvasHeight') as number;
+  const totalLevels = getConfig('totalLevels') as number;
+
+  if (!stepperRef.current) {
+    stepperRef.current = createFixedStepper(
+      getConfig('stepMs'),
+      getConfig('maxSubSteps'),
+    );
+  }
+
+  // Do not remove: Playground save/resume
+  const {initialLevel, initialScore, persistenceEnabled, autoStartPending} =
+    usePlaygroundResume({
+      isReady,
+      assetsReady,
+      onAutoStart: () => {
+        if (gameStateRef.current.status === 'START') {
+          initGame();
+        }
+      },
+    });
+
+  const startLevel = clamp(initialLevel || 1, 1, totalLevels);
+  const startScore = initialScore || 0;
+
+  const levelStartScoreRef = useRef(startScore);
+  const prevLevelRef = useRef(startLevel);
+  const runWonRef = useRef(false);
+
+  const [gameState, setGameState] = useState<{
+    status: 'START' | 'PLAYING' | 'PAUSED' | 'GAME_OVER' | 'VICTORY' | 'LEVEL_COMPLETE';
+    score: number;
+    level: number;
+    lives?: number;
+  }>({
+    status: 'START',
+    score: startScore,
+    level: startLevel,
+    lives: getConfig('startingLives'),
+  });
+
+  const gameStateRef = useRef(gameState);
+  gameStateRef.current = gameState;
+
+  const [isGameMenuOpen, setIsGameMenuOpen] = useState(false);
+  const [isHowToPlayOpen, setIsHowToPlayOpen] = useState(false);
+  const [sfxMuted, setSfxMuted] = useState(false);
+  const [musicMuted, setMusicMuted] = useState(false);
+  const [assistOn, setAssistOn] = useState(false);
+  const [reduceMotion, setReduceMotion] = useState(false);
+  const [bossMusicActive, setBossMusicActive] = useState(false);
+  const [storyStep, setStoryStep] = useState<0 | 1>(0);
+  const storyStepRef = useRef<0 | 1>(0);
+  storyStepRef.current = storyStep;
+  const storyTimerRef = useRef(0);
+  const guidedHintCooldownRef = useRef(0);
+  const [highScore, setHighScore] = useState(0);
+  const [maxZoneUnlocked, setMaxZoneUnlocked] = useState(1);
+  const [bridgeState, setBridgeState] = useState<BridgeSnapshot>(() =>
+    playgamaBridge.getSnapshot(),
+  );
+  const initialHud: HudSnapshot = {
+    hp: getConfig('maxHealth'),
+    maxHp: getConfig('maxHealth'),
+    gunName: GUN_SPECS.gold_pistol.name,
+    gunShort: GUN_SPECS.gold_pistol.shortName,
+    gunId: 'gold_pistol',
+    ammo: GUN_SPECS.gold_pistol.startAmmo,
+    maxAmmo: GUN_SPECS.gold_pistol.maxAmmo,
+    swordTier: 1,
+    hasKnife: false,
+    activeMelee: 'sword',
+    unlockedGunsCount: 1,
+    dodgeCounterActive: false,
+    combo: 0,
+    maxCombo: 0,
+    bossName: null,
+    bossTitle: null,
+    bossHp: 0,
+    bossMaxHp: 1,
+    runTimeSec: 0,
+    stageBanner: null,
+    cutsceneCaption: null,
+  };
+  const [hud, setHud] = useState<HudSnapshot>(initialHud);
+  const lastHudRef = useRef<HudSnapshot>(initialHud);
+  const publishHud = useCallback((next: HudSnapshot) => {
+    if (hudChanged(lastHudRef.current, next)) {
+      lastHudRef.current = next;
+      setHud(next);
+    }
+  }, []);
+
+  const isGameMenuOpenRef = useRef(isGameMenuOpen);
+  isGameMenuOpenRef.current = isGameMenuOpen;
+  const isHowToPlayOpenRef = useRef(isHowToPlayOpen);
+  isHowToPlayOpenRef.current = isHowToPlayOpen;
+  const assistOnRef = useRef(assistOn);
+  assistOnRef.current = assistOn;
+  const reduceMotionRef = useRef(reduceMotion);
+  reduceMotionRef.current = reduceMotion;
+
+  const touchRef = useRef(createTouchState());
+  const showTouchControls = useTouchMode(touchRef);
+  useTouchReset(touchRef, gameState.status, showTouchControls, isGameMenuOpen);
+
+  useEffect(() => {
+    if (gameState.level !== prevLevelRef.current) {
+      prevLevelRef.current = gameState.level;
+      levelStartScoreRef.current = gameStateRef.current.score;
+    }
+  }, [gameState.level]);
+
+  useEffect(() => {
+    if (gameState.status === 'VICTORY') {
+      runWonRef.current = true;
+    }
+  }, [gameState.status]);
+
+  useEffect(() => {
+    gameAudio.setVolume(getConfig('defaultSfxVolume'));
+  }, []);
+
+  useEffect(() => {
+    const unsub = playgamaBridge.subscribe(setBridgeState);
+    playgamaBridge.init().then(async (snap) => {
+      setBridgeState(snap);
+      const saved = await playgamaBridge.loadProgress();
+      setHighScore(saved.highScore);
+      setMaxZoneUnlocked(saved.maxZoneUnlocked);
+    });
+    return unsub;
+  }, []);
+
+  useEffect(() => {
+    const effectiveMuted =
+      sfxMuted || !bridgeState.platformAudioEnabled || bridgeState.adShowing;
+    gameAudio.setMuted(effectiveMuted);
+  }, [sfxMuted, bridgeState.platformAudioEnabled, bridgeState.adShowing]);
+
+  useEffect(() => {
+    if (assetsReady) {
+      playgamaBridge.setLoadingProgress(100);
+      playgamaBridge.sendGameReadyOnce();
+    }
+  }, [assetsReady]);
+
+  useEffect(() => {
+    const activePlay =
+      gameState.status === 'PLAYING' &&
+      !isGameMenuOpen &&
+      !isHowToPlayOpen &&
+      !bridgeState.platformPaused &&
+      !bridgeState.adShowing;
+    if (activePlay) {
+      playgamaBridge.sendGameplayStarted();
+    } else {
+      playgamaBridge.sendGameplayStopped();
+    }
+  }, [
+    gameState.status,
+    isGameMenuOpen,
+    isHowToPlayOpen,
+    bridgeState.platformPaused,
+    bridgeState.adShowing,
+  ]);
+
+  useEffect(() => {
+    if (
+      storyStep === 0 &&
+      (gameState.status === 'START' ||
+        gameState.status === 'GAME_OVER' ||
+        gameState.status === 'VICTORY')
+    ) {
+      playgamaBridge.showBanner('menu_bottom');
+    } else {
+      playgamaBridge.hideBanner();
+    }
+  }, [gameState.status, storyStep]);
+
+  useEffect(() => {
+    if (gameState.level > maxZoneUnlocked) {
+      setMaxZoneUnlocked(gameState.level);
+      playgamaBridge.saveProgress(gameState.level, Math.max(highScore, gameState.score));
+    }
+    if (gameState.score > highScore) {
+      setHighScore(gameState.score);
+      playgamaBridge.saveProgress(Math.max(maxZoneUnlocked, gameState.level), gameState.score);
+    }
+  }, [gameState.level, gameState.score, maxZoneUnlocked, highScore]);
+
+  useEffect(() => {
+    if (gameState.status === 'GAME_OVER') gameAudio.playDefeatMotif();
+    if (gameState.status === 'VICTORY') gameAudio.playVictoryFanfare();
+  }, [gameState.status]);
+
+  useEffect(() => {
+    const canHandleBackKey = gameState.status !== 'START';
+    (window as CustomWindow).canHandleBackKey = canHandleBackKey;
+    if (window.parent && window.parent !== window) {
+      window.parent.postMessage(
+        {type: 'PLAYGROUND_CAN_HANDLE_BACK_KEY', value: canHandleBackKey},
+        '*',
+      );
+    }
+  }, [gameState.status]);
+
+  useEffect(() => {
+    const el = canvasContainerRef.current;
+    if (!el) return;
+    const syncSize = () => {
+      const rect = el.getBoundingClientRect();
+      const cw = Math.max(240, rect.width);
+      const ch = Math.max(240, rect.height);
+      const baseH = 720;
+      let viewH = baseH;
+      let viewW = (cw / ch) * viewH;
+      // On very wide/short mobile landscape viewports, zoom softly so sprites stay bold & clear
+      if (cw > ch && viewW > 1480) {
+        const factor = 1480 / viewW;
+        viewW = 1480;
+        viewH = Math.max(520, Math.round(baseH * factor));
+      } else {
+        viewW = Math.max(380, Math.round(viewW));
+      }
+      viewportRef.current = {
+        ...viewportRef.current,
+        cssW: cw,
+        cssH: ch,
+        viewW,
+        viewH,
+      };
+    };
+    syncSize();
+    const ro = new ResizeObserver(syncSize);
+    ro.observe(el);
+    window.addEventListener('resize', syncSize);
+    return () => {
+      ro.disconnect();
+      window.removeEventListener('resize', syncSize);
+    };
+  }, [assetsReady]);
+
+  const inputRef = useInput(canvasRef, true, {
+    width: canvasWidth,
+    height: canvasHeight,
+  });
+
+  // Combat & Action Keyboard State (Z/J Melee, X/K Gun, Shift/C/L Dodge, Q/E Cycle Gun, F/Tab Toggle Knife, G Drop Knife)
+  const extraKeysRef = useRef({
+    jump: false,
+    sword: false,
+    gun: false,
+    dodge: false,
+    cyclePrev: false,
+    cycleNext: false,
+    toggleMelee: false,
+    dropKnife: false,
+  });
+  const prevBtnsRef = useRef({
+    jump: false,
+    sword: false,
+    gun: false,
+    dodge: false,
+    cyclePrev: false,
+    cycleNext: false,
+    toggleMelee: false,
+    dropKnife: false,
+    padPause: false,
+    touchSwordCount: 0,
+    touchGunCount: 0,
+    touchDodgeCount: 0,
+  });
+
+  useEffect(() => {
+    if (gameState.status !== 'PLAYING' || isGameMenuOpen || isHowToPlayOpen) return;
+    const clearStaleHudFocus = () => {
+      const active = document.activeElement;
+      if (
+        active instanceof HTMLElement &&
+        active !== canvasRef.current &&
+        !active.closest('[data-overlay-container], [data-tv-scope]')
+      ) {
+        active.blur();
+      }
+      canvasRef.current?.focus({preventScroll: true});
+    };
+    clearStaleHudFocus();
+    const timer = window.setTimeout(clearStaleHudFocus, 0);
+    return () => window.clearTimeout(timer);
+  }, [gameState.status, isGameMenuOpen, isHowToPlayOpen]);
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (storyStepRef.current > 0 && (e.key === ' ' || e.code === 'Space' || e.key === 'Enter' || e.key === 'Escape')) {
+        e.preventDefault();
+        finishStoryAndPlay();
+        return;
+      }
+
+      const inActiveGameplay =
+        gameStateRef.current.status === 'PLAYING' &&
+        !isGameMenuOpenRef.current &&
+        !isHowToPlayOpenRef.current;
+
+      if (
+        inActiveGameplay &&
+        (e.key === ' ' ||
+          e.code === 'Space' ||
+          e.key === 'ArrowUp' ||
+          e.key === 'ArrowDown' ||
+          e.key === 'ArrowLeft' ||
+          e.key === 'ArrowRight')
+      ) {
+        const active = document.activeElement;
+        if (
+          active instanceof HTMLElement &&
+          active !== canvasRef.current &&
+          !active.closest('[data-overlay-container], [data-tv-scope], input, select, textarea')
+        ) {
+          active.blur();
+        }
+        e.preventDefault();
+      }
+
+      if (e.key === ' ' || e.code === 'Space') extraKeysRef.current.jump = true;
+      if (e.key === 'z' || e.key === 'Z' || e.key === 'j' || e.key === 'J')
+        extraKeysRef.current.sword = true;
+      if (e.key === 'x' || e.key === 'X' || e.key === 'k' || e.key === 'K')
+        extraKeysRef.current.gun = true;
+      if (e.key === 'Shift' || e.key === 'c' || e.key === 'C' || e.key === 'l' || e.key === 'L')
+        extraKeysRef.current.dodge = true;
+      if (e.key === 'q' || e.key === 'Q') extraKeysRef.current.cyclePrev = true;
+      if (e.key === 'e' || e.key === 'E') extraKeysRef.current.cycleNext = true;
+      if (e.key === 'f' || e.key === 'F' || e.key === 'Tab') {
+        if (e.key === 'Tab' && inActiveGameplay) {
+          e.preventDefault();
+        }
+        extraKeysRef.current.toggleMelee = true;
+      }
+      if (e.key === 'g' || e.key === 'G') extraKeysRef.current.dropKnife = true;
+    };
+    const onKeyUp = (e: KeyboardEvent) => {
+      if (e.key === ' ' || e.code === 'Space') extraKeysRef.current.jump = false;
+      if (e.key === 'z' || e.key === 'Z' || e.key === 'j' || e.key === 'J')
+        extraKeysRef.current.sword = false;
+      if (e.key === 'x' || e.key === 'X' || e.key === 'k' || e.key === 'K')
+        extraKeysRef.current.gun = false;
+      if (e.key === 'Shift' || e.key === 'c' || e.key === 'C' || e.key === 'l' || e.key === 'L')
+        extraKeysRef.current.dodge = false;
+      if (e.key === 'q' || e.key === 'Q') extraKeysRef.current.cyclePrev = false;
+      if (e.key === 'e' || e.key === 'E') extraKeysRef.current.cycleNext = false;
+      if (e.key === 'f' || e.key === 'F' || e.key === 'Tab')
+        extraKeysRef.current.toggleMelee = false;
+      if (e.key === 'g' || e.key === 'G') extraKeysRef.current.dropKnife = false;
+    };
+    const resetKeys = () => {
+      extraKeysRef.current = {
+        jump: false,
+        sword: false,
+        gun: false,
+        dodge: false,
+        cyclePrev: false,
+        cycleNext: false,
+        toggleMelee: false,
+        dropKnife: false,
+      };
+    };
+    window.addEventListener('keydown', onKeyDown, true);
+    window.addEventListener('keyup', onKeyUp);
+    window.addEventListener('blur', resetKeys);
+    return () => {
+      window.removeEventListener('keydown', onKeyDown, true);
+      window.removeEventListener('keyup', onKeyUp);
+      window.removeEventListener('blur', resetKeys);
+    };
+  }, []);
+
+  const sheruSpriteRef = useRef<SpriteRenderer | null>(null);
+  const raniSpriteRef = useRef<SpriteRenderer | null>(null);
+  const enemySpritesRef = useRef<Record<string, SpriteRenderer>>({});
+
+  if (!sheruSpriteRef.current) {
+    sheruSpriteRef.current = new SpriteRenderer(SHERU_SPRITE_CONFIGS);
+  }
+  if (!raniSpriteRef.current) {
+    raniSpriteRef.current = new SpriteRenderer(RANI_SPRITE_CONFIGS);
+  }
+  if (Object.keys(enemySpritesRef.current).length === 0) {
+    for (const [k, cfg] of Object.entries(ENEMY_SPRITE_CONFIGS)) {
+      enemySpritesRef.current[k] = new SpriteRenderer(cfg);
+    }
+  }
+
+  const playerRef = useRef<PlayerState | null>(null);
+  const worldRef = useRef<WorldRuntime | null>(null);
+  const runStatsRef = useRef({maxCombo: 0, totalTimeSec: 0});
+  const stageBannerTimerRef = useRef(0);
+
+  const cycleEquippedGun = useCallback((dir: 1 | -1 = 1) => {
+    const p = playerRef.current;
+    if (!p || p.unlockedGuns.length <= 1) return;
+    const idx = p.unlockedGuns.indexOf(p.equippedGun);
+    const nextIdx = (idx + dir + p.unlockedGuns.length) % p.unlockedGuns.length;
+    p.equippedGun = p.unlockedGuns[nextIdx];
+    p.gunPoseTimer = 0.65;
+    gameAudio.playCrispClick();
+    if (worldRef.current) {
+      worldRef.current.floatingTexts.push({
+        x: p.x + p.w / 2,
+        y: p.y - 14,
+        vy: -55,
+        text: GUN_SPECS[p.equippedGun].name.toUpperCase(),
+        color: GUN_SPECS[p.equippedGun].color,
+        ttl: 0.75,
+        scale: 0.95,
+      });
+    }
+  }, []);
+
+  const selectMeleeMode = useCallback((target?: 'sword' | 'knife') => {
+    const p = playerRef.current;
+    if (!p) return;
+    if (!p.hasKnife) {
+      if (target === 'knife' && worldRef.current) {
+        gameAudio.playCrispClick();
+        worldRef.current.floatingTexts.push({
+          x: p.x + p.w / 2,
+          y: p.y - 16,
+          vy: -50,
+          text: 'NO KNIFE IN SLOT',
+          color: '#94a3b8',
+          ttl: 0.65,
+          scale: 0.9,
+        });
+      }
+      return;
+    }
+    const nextMode = target ?? (p.activeMelee === 'sword' ? 'knife' : 'sword');
+    if (p.activeMelee === nextMode) return;
+    p.activeMelee = nextMode;
+    gameAudio.playCrispClick();
+    if (worldRef.current) {
+      worldRef.current.floatingTexts.push({
+        x: p.x + p.w / 2,
+        y: p.y - 16,
+        vy: -55,
+        text:
+          nextMode === 'knife'
+            ? 'COMBAT KNIFE ACTIVE'
+            : p.swordTier === 2
+              ? 'TITANIUM KATANA ACTIVE'
+              : 'STREET SABRE ACTIVE',
+        color: nextMode === 'knife' ? '#fb7185' : '#fbbf24',
+        ttl: 0.75,
+        scale: 0.95,
+      });
+    }
+  }, []);
+
+  const dropEquippedKnife = useCallback(() => {
+    const p = playerRef.current;
+    const w = worldRef.current;
+    if (!p || !w || !p.hasKnife) return;
+    p.hasKnife = false;
+    p.activeMelee = 'sword';
+    const dims = getPickupDimensions('knife');
+    const dir = p.facingRight ? 1 : -1;
+    w.pickups.push({
+      id: `dropped_knife_${w.time}_${Math.random()}`,
+      kind: 'knife',
+      x: p.x + p.w / 2 - dims.w / 2 + dir * 18,
+      y: p.y + 24,
+      vx: dir * 190,
+      vy: -310,
+      w: dims.w,
+      h: dims.h,
+      bobOffset: 0,
+      collected: false,
+      rePickupCooldown: 0.85,
+      bounced: false,
+    });
+    gameAudio.playJumpLandingThud();
+    w.floatingTexts.push({
+      x: p.x + p.w / 2,
+      y: p.y - 16,
+      vy: -55,
+      text: 'KNIFE DROPPED',
+      color: '#cbd5e1',
+      ttl: 0.8,
+      scale: 0.95,
+    });
+  }, []);
+
+  const buildLevelRuntime = useCallback(
+    (
+      levelNum: number,
+      carry?: {
+        hpRatio: number;
+        maxHp: number;
+        swordTier: 1 | 2;
+        hasKnife: boolean;
+        activeMelee: 'sword' | 'knife';
+        unlockedGuns: GunId[];
+        equippedGun: GunId;
+        ammo: Record<GunId, number>;
+      },
+    ) => {
+      const def = LEVELS[clamp(levelNum - 1, 0, LEVELS.length - 1)];
+      const baseMaxHp = getConfig('maxHealth');
+      const maxHp = carry ? carry.maxHp : baseMaxHp;
+
+      const platforms: RuntimePlatform[] = def.platforms.map((p) => ({
+        ...p,
+        baseX: p.x,
+        baseY: p.y,
+        dx: 0,
+        dy: 0,
+      }));
+
+      const crateW = getConfig('assetWoodenCrateWidth');
+      const crateH = getConfig('assetWoodenCrateHeight');
+      const crates: RuntimeCrate[] = def.crates.map((c) => ({
+        id: c.id,
+        x: c.x,
+        y: c.y,
+        w: crateW,
+        h: crateH,
+        hp: 2,
+        drop: c.drop,
+        broken: false,
+        hitFlash: 0,
+      }));
+
+      const pickups: PickupItem[] = def.pickups.map((pk, idx) => {
+        const dims = getPickupDimensions(pk.kind);
+        return {
+          id: `init_p_${idx}`,
+          kind: pk.kind,
+          x: pk.x,
+          y: pk.y,
+          vy: 0,
+          w: dims.w,
+          h: dims.h,
+          bobOffset: idx * 0.75,
+          collected: false,
+        };
+      });
+
+      const enemies: RuntimeEnemy[] = def.enemies.map((e, idx) =>
+        createEnemy({
+          id: `e_${levelNum}_${idx}`,
+          kind: e.kind,
+          x: e.x,
+          y: e.y,
+          patrolMinX: e.patrolMinX,
+          patrolMaxX: e.patrolMaxX,
+        }),
+      );
+
+      const prevTime = levelNum > 1 ? runStatsRef.current.totalTimeSec : 0;
+
+      const startAmmo: Record<GunId, number> = carry
+        ? {...carry.ammo}
+        : {
+            gold_pistol: GUN_SPECS.gold_pistol.startAmmo,
+            syndicate_smg: 0,
+            heavy_shotgun: 0,
+            marksman_rifle: 0,
+          };
+
+      const equippedGun = carry ? carry.equippedGun : 'gold_pistol';
+      const unlockedGuns: GunId[] = carry ? [...carry.unlockedGuns] : ['gold_pistol'];
+      const swordTier: 1 | 2 = carry ? carry.swordTier : 1;
+      const hasKnife = carry ? carry.hasKnife : false;
+      const activeMelee = carry && carry.hasKnife ? carry.activeMelee : 'sword';
+
+      playerRef.current = {
+        x: def.spawn.x,
+        y: def.spawn.y,
+        w: 46,
+        h: 92,
+        drawSize: 112,
+        vx: 0,
+        vy: 0,
+        facingRight: true,
+        grounded: false,
+        coyoteTimer: 0,
+        jumpBufferTimer: 0,
+        jumpCount: 0,
+        wallSlideDir: 0,
+        wallCoyoteTimer: 0,
+        lastWallDir: 0,
+        wallJumpLockTimer: 0,
+        crouching: false,
+        slideTimer: 0,
+        slideHasHitIds: new Set(),
+        dashTimer: 0,
+        dashCooldown: 0,
+        dodgeRewardedThisDash: false,
+        dodgeCounterTimer: 0,
+        meleeBufferTimer: 0,
+        dodgeBufferTimer: 0,
+        attackTimer: 0,
+        attackDuration: 0.22,
+        attackKind: 'NONE',
+        comboStep: 0,
+        knifeComboStep: 0,
+        comboWindow: 0,
+        attackHasHitIds: new Set(),
+        swordTier,
+        hasKnife,
+        activeMelee,
+        unlockedGuns,
+        equippedGun,
+        ammo: startAmmo,
+        gunCooldown: 0,
+        gunPoseTimer: 0.6,
+        muzzleFlashTimer: 0,
+        aimAngle: 0,
+        hp: carry ? Math.max(Math.round(maxHp * 0.65), Math.round(maxHp * carry.hpRatio)) : maxHp,
+        maxHp,
+        invulnTimer: 0,
+        hurtTimer: 0,
+        deathTimer: 0,
+        hitFlash: 0,
+        glintTimer: 1.5,
+        squashX: 1,
+        squashY: 1,
+        anim: {currentAction: 'IDLE', currentFrame: 0, timer: 0},
+      };
+
+      worldRef.current = {
+        levelDef: def,
+        time: 0,
+        camX: 0,
+        camLookAheadX: 0,
+        hitstop: 0,
+        trauma: 0,
+        shakeClock: 0,
+        shakeTime: 0,
+        shakeIntensity: 0,
+        platforms,
+        crates,
+        pickups,
+        enemies,
+        projectiles: [],
+        slashArcs: [],
+        particles: [],
+        floatingTexts: [],
+        afterimages: [],
+        ambushState: 'WAITING',
+        goPromptTimer: 0,
+        bossState: 'WAITING',
+        activeBossId: null,
+        arenaLockMinX: null,
+        arenaLockMaxX: null,
+        whipVisual: null,
+        cutsceneActive: false,
+        cutsceneTimer: 0,
+        memoryTimer: 0,
+        memoryTotal: 0,
+        memoryZoneId: def.id,
+        raniPos: {
+          x: def.raniCage?.x ?? 3770,
+          y: def.raniCage?.y ?? 492,
+          vy: 0,
+          facingRight: false,
+          cageBroken: false,
+          anim: {currentAction: 'IDLE', currentFrame: 0, timer: 0},
+        },
+        comboCount: 0,
+        comboDecay: 0,
+        maxCombo: runStatsRef.current.maxCombo,
+        runTimeSec: prevTime,
+        stageClearTimer: 0,
+      };
+
+      stageBannerTimerRef.current = 2.6;
+      setBossMusicActive(false);
+      const gSpec = GUN_SPECS[equippedGun];
+      const nextHud: HudSnapshot = {
+        hp: playerRef.current.hp,
+        maxHp,
+        gunName: gSpec.name,
+        gunShort: gSpec.shortName,
+        gunId: equippedGun,
+        ammo: startAmmo[equippedGun],
+        maxAmmo: gSpec.maxAmmo,
+        swordTier,
+        hasKnife,
+        activeMelee,
+        unlockedGunsCount: unlockedGuns.length,
+        dodgeCounterActive: false,
+        combo: 0,
+        maxCombo: runStatsRef.current.maxCombo,
+        bossName: null,
+        bossTitle: null,
+        bossHp: 0,
+        bossMaxHp: 1,
+        runTimeSec: prevTime,
+        stageBanner: def.name,
+        cutsceneCaption: null,
+      };
+      lastHudRef.current = nextHud;
+      setHud(nextHud);
+    },
+    [],
+  );
+
+  useEffect(() => {
+    if (!worldRef.current) {
+      buildLevelRuntime(startLevel);
+    }
+  }, [buildLevelRuntime, startLevel]);
+
+  const startRun = useCallback(
+    (level: number, score: number) => {
+      const clampedLvl = clamp(level, 1, totalLevels);
+      levelStartScoreRef.current = score;
+      prevLevelRef.current = clampedLvl;
+      runWonRef.current = false;
+      if (clampedLvl === 1 && score === 0) {
+        runStatsRef.current = {maxCombo: 0, totalTimeSec: 0};
+      }
+      setIsGameMenuOpen(false);
+      setIsHowToPlayOpen(false);
+      buildLevelRuntime(clampedLvl);
+      setGameState({
+        status: 'PLAYING',
+        level: clampedLvl,
+        score,
+        lives: getConfig('startingLives'),
+      });
+      if (sdk) sdk.startGame();
+    },
+    [buildLevelRuntime, sdk, totalLevels],
+  );
+
+  const initGame = useCallback(() => {
+    if (persistenceEnabled && !runWonRef.current) {
+      startRun(gameStateRef.current.level, levelStartScoreRef.current);
+    } else {
+      storyTimerRef.current = 0;
+      setStoryStep(1);
+    }
+  }, [startRun, persistenceEnabled]);
+
+  const finishStoryAndPlay = useCallback(() => {
+    setStoryStep(0);
+    storyTimerRef.current = 0;
+    startRun(1, 0);
+  }, [startRun]);
+
+  const reviveInPlace = useCallback(() => {
+    const p = playerRef.current;
+    const w = worldRef.current;
+    if (!p || !w) {
+      startRun(gameStateRef.current.level, levelStartScoreRef.current);
+      return;
+    }
+    p.hp = Math.max(40, Math.round(p.maxHp * 0.75));
+    p.deathTimer = 0;
+    p.hurtTimer = 0;
+    p.invulnTimer = 3.0;
+    p.vy = -180;
+    w.goPromptTimer = 1.5;
+    setGameState((prev) => ({...prev, status: 'PLAYING'}));
+    if (sdk) sdk.startGame();
+  }, [sdk, startRun]);
+
+  const retryCurrentLevel = useCallback(() => {
+    startRun(gameStateRef.current.level, levelStartScoreRef.current);
+  }, [startRun]);
+
+  const resetGame = useCallback(() => {
+    runStatsRef.current = {maxCombo: 0, totalTimeSec: 0};
+    startRun(1, 0);
+  }, [startRun]);
+
+  usePlaygroundGameLifecycle(gameState, sdk);
+
+  const hasAutoplayed = useRef(false);
+  useEffect(() => {
+    if (
+      !hasAutoplayed.current &&
+      new URLSearchParams(window.location.search).has('autoplay')
+    ) {
+      hasAutoplayed.current = true;
+      startRun(1, 0);
+    }
+  }, [startRun]);
+
+  const spawnParticles = (
+    w: WorldRuntime,
+    x: number,
+    y: number,
+    color: string,
+    count: number,
+    speed = 220,
+    dirBiasX = 0,
+  ) => {
+    if (w.particles.length > 90) {
+      w.particles.splice(0, w.particles.length - 90);
+    }
+    for (let i = 0; i < count; i++) {
+      const a = Math.random() * Math.PI * 2;
+      const spd = speed * (0.35 + Math.random() * 0.85);
+      w.particles.push({
+        x,
+        y,
+        vx: Math.cos(a) * spd + dirBiasX,
+        vy: Math.sin(a) * spd - 60,
+        size: 3 + Math.random() * 4.5,
+        color,
+        alpha: 1,
+        ttl: 0.35 + Math.random() * 0.25,
+        maxTtl: 0.6,
+        gravity: 480,
+      });
+    }
+  };
+
+  const addFloatingText = (
+    w: WorldRuntime,
+    x: number,
+    y: number,
+    text: string,
+    color: string,
+    scale = 1,
+  ) => {
+    w.floatingTexts.push({
+      x,
+      y,
+      vy: -72,
+      text,
+      color,
+      ttl: 0.85,
+      scale,
+    });
+  };
+
+  const spawnDrop = (
+    w: WorldRuntime,
+    kind: PickupKind,
+    cx: number,
+    cy: number,
+    id: string,
+  ) => {
+    const dims = getPickupDimensions(kind);
+    w.pickups.push({
+      id,
+      kind,
+      x: cx - dims.w / 2,
+      y: cy - dims.h / 2,
+      vy: -240,
+      w: dims.w,
+      h: dims.h,
+      bobOffset: Math.random() * 2,
+      collected: false,
+    });
+  };
+
+  const tryEnemyEvade = (
+    e: RuntimeEnemy,
+    w: WorldRuntime,
+    threatDirX: number,
+    isMeleeThreat: boolean,
+  ): boolean => {
+    if (
+      e.isDrone ||
+      e.evadeCooldown > 0 ||
+      e.hurtTimer > 0 ||
+      e.aiState === 'DEATH' ||
+      e.aiState === 'STUNNED' ||
+      e.aiState === 'EVADE' ||
+      e.aiState === 'ATTACK'
+    ) {
+      return false;
+    }
+
+    const dir = threatDirX >= 0 ? 1 : -1;
+    const ecx = e.x + e.w / 2;
+
+    if (e.kind === 'iron_rhino') {
+      // Heavy Juggernaut raises riot armor shield against rapid gunfire rather than flipping
+      if (isMeleeThreat || Math.random() > 0.55) return false;
+      e.evadeCooldown = e.phase2 ? 2.6 : 3.4;
+      e.guardTimer = 0.85;
+      e.vx = -dir * 130;
+      gameAudio.playShieldBlock();
+      spawnParticles(w, ecx, e.y + e.h * 0.45, '#38bdf8', 8, 180);
+      addFloatingText(w, ecx, e.y - 18, 'ARMOR BRACE!', '#38bdf8', 0.95);
+      return true;
+    }
+
+    const evadeChance =
+      e.kind === 'don_kaal'
+        ? e.phase2
+          ? 0.68
+          : 0.55
+        : e.isBoss
+          ? e.phase2
+            ? 0.58
+            : 0.46
+          : e.kind === 'roof_ninja'
+            ? 0.45
+            : e.kind === 'neon_gunner'
+              ? 0.34
+              : 0;
+
+    if (evadeChance <= 0 || Math.random() > evadeChance) return false;
+
+    e.aiState = 'EVADE';
+    e.aimLaserActive = false;
+    gameAudio.playRetroJump();
+
+    if (e.kind === 'roof_ninja') {
+      e.evadeTimer = 0.34;
+      e.evadeCooldown = 2.6;
+      e.vx = -dir * 340;
+      e.vy = e.grounded ? -490 : -180;
+      e.grounded = false;
+      spawnParticles(w, ecx, e.y + e.h, '#cbd5e1', 7, 150);
+      addFloatingText(w, ecx, e.y - 14, 'EVADE!', '#fda4af', 0.9);
+    } else if (e.kind === 'neon_gunner') {
+      e.evadeTimer = 0.28;
+      e.evadeCooldown = 3.4;
+      e.vx = -dir * 260;
+      e.vy = e.grounded ? -260 : 0;
+      e.grounded = false;
+      spawnParticles(w, ecx, e.y + e.h, '#38bdf8', 6, 140);
+    } else if (e.kind === 'kala_cheetah') {
+      e.evadeTimer = 0.34;
+      e.evadeCooldown = e.phase2 ? 1.7 : 2.4;
+      const leapForward = Math.random() > 0.42 ? dir : -dir;
+      e.vx = leapForward * 520;
+      e.vy = e.grounded ? -450 : -150;
+      e.grounded = false;
+      spawnParticles(w, ecx, e.y + e.h * 0.5, '#f59e0b', 10, 190);
+      addFloatingText(w, ecx, e.y - 18, 'SHADOW DASH!', '#fde047', 1.0);
+    } else if (e.kind === 'viper_queen') {
+      e.evadeTimer = 0.36;
+      e.evadeCooldown = e.phase2 ? 1.8 : 2.5;
+      e.vx = -dir * 360;
+      e.vy = e.grounded ? -520 : -180;
+      e.grounded = false;
+      spawnParticles(w, ecx, e.y + e.h * 0.5, '#34d399', 10, 190);
+      addFloatingText(w, ecx, e.y - 18, 'VIPER VAULT!', '#34d399', 1.0);
+    } else if (e.kind === 'don_kaal') {
+      e.evadeTimer = 0.28;
+      e.evadeCooldown = e.phase2 ? 1.35 : 1.95;
+      e.vx = dir * 640;
+      e.vy = -120;
+      e.grounded = false;
+      spawnParticles(w, ecx, e.y + e.h * 0.5, '#ef4444', 14, 240);
+      addFloatingText(w, ecx, e.y - 22, 'SHADOW STEP!', '#ef4444', 1.1);
+    }
+    return true;
+  };
+
+  const grantDodgeReward = (p: PlayerState, w: WorldRuntime) => {
+    if (p.dodgeRewardedThisDash) return;
+    p.dodgeRewardedThisDash = true;
+    p.dodgeCounterTimer = getConfig('dodgeCounterWindow');
+    gameAudio.playConfirmSelect();
+    setGameState((prev) => ({...prev, score: prev.score + 50}));
+    spawnParticles(w, p.x + p.w / 2, p.y + p.h / 2, '#fef08a', 10, 220);
+    addFloatingText(w, p.x + p.w / 2, p.y - 24, 'DODGE! COUNTER READY', '#fde047', 1.15);
+  };
+
+  const hurtPlayer = (
+    p: PlayerState,
+    w: WorldRuntime,
+    rawDmg: number,
+    knockDir: number,
+  ) => {
+    if (p.deathTimer > 0) return;
+    if (p.dashTimer > 0 || p.invulnTimer > 0.16) {
+      grantDodgeReward(p, w);
+      return;
+    }
+    if (p.invulnTimer > 0 || w.cutsceneActive) return;
+
+    const assistScale = assistOnRef.current ? 0.8 : 1;
+    const dmg = Math.max(4, Math.round(rawDmg * assistScale));
+    p.hp = Math.max(0, p.hp - dmg);
+    p.invulnTimer = 0.9;
+    p.hitFlash = 0.24;
+    p.hurtTimer = 0.26;
+    p.vx = knockDir * 235;
+    p.vy = -255;
+    p.attackTimer = 0;
+    p.slideTimer = 0;
+    p.squashX = 1.16;
+    p.squashY = 0.86;
+    addTrauma(w, p.hp <= 0 ? 0.78 : 0.42);
+    gameAudio.playGeneralDamage();
+    spawnParticles(w, p.x + p.w / 2, p.y + p.h / 2, '#ef4444', 12, 240, knockDir * 120);
+    addFloatingText(w, p.x + p.w / 2, p.y - 10, `-${dmg}`, '#f87171', 1.15);
+
+    if (p.hp <= 0) {
+      p.deathTimer = 1.05;
+      p.hurtTimer = 0;
+      p.vy = -310;
+      p.vx = knockDir * 180;
+      w.hitstop = 0.09;
+      addFloatingText(w, p.x + p.w / 2, p.y - 34, 'KNOCKOUT!', '#ef4444', 1.45);
+    }
+  };
+
+  const damageEnemy = (
+    e: RuntimeEnemy,
+    p: PlayerState,
+    w: WorldRuntime,
+    dmg: number,
+    isArmorBreak: boolean,
+    knockX: number,
+    knockY: number,
+    isFromFront: boolean,
+    isKnifeHit = false,
+  ) => {
+    if (e.aiState === 'DEATH') return;
+
+    const isCounter = p.dodgeCounterTimer > 0;
+    if (isCounter) {
+      p.dodgeCounterTimer = 0;
+      isArmorBreak = true;
+    }
+
+    const hasGuard =
+      (e.kind === 'heavy_riot_enforcer' && e.shieldIntact) ||
+      (e.kind === 'don_kaal' && e.guardTimer > 0);
+
+    if (hasGuard && isFromFront && !isArmorBreak) {
+      gameAudio.playShieldBlock();
+      e.vx = knockX * 0.25;
+      spawnParticles(w, e.x + e.w / 2, e.y + e.h / 2, '#38bdf8', 11, 210, -Math.sign(knockX || 1) * 90);
+      addFloatingText(
+        w,
+        e.x + e.w / 2,
+        e.y - 16,
+        e.kind === 'don_kaal' ? 'GUARDED! FLANK / HEAVY' : 'SHIELDED! FLANK / HEAVY',
+        '#fb923c',
+        0.92,
+      );
+      return;
+    }
+
+    if (hasGuard && isArmorBreak) {
+      if (e.kind === 'heavy_riot_enforcer') e.shieldIntact = false;
+      if (e.kind === 'don_kaal') {
+        e.guardTimer = 0;
+        e.aiState = 'STUNNED';
+        e.aiTimer = 1.0;
+      }
+      gameAudio.playChiptuneExplosion();
+      addFloatingText(w, e.x + e.w / 2, e.y - 24, 'GUARD BROKEN!', '#facc15', 1.2);
+      spawnParticles(w, e.x + e.w / 2, e.y + e.h / 2, '#f97316', 18, 300);
+    }
+
+    const stunBonus = e.aiState === 'STUNNED' ? 1.35 : 1;
+    const counterBonus = isCounter ? 1.6 : 1;
+    const isKnifeCrit = isKnifeHit && Math.random() < 0.35;
+    const critBonus = isKnifeCrit ? 1.75 : 1;
+    const finalDmg = Math.round(dmg * stunBonus * counterBonus * critBonus);
+
+    e.hp = Math.max(0, e.hp - finalDmg);
+    e.hitFlash = 0.16;
+    if (isKnifeHit) {
+      e.bleedTimer = 2.6;
+      e.bleedTickTimer = 0.65;
+    }
+
+    w.comboCount += 1;
+    w.comboDecay = 3.0;
+    if (w.comboCount > w.maxCombo) {
+      w.maxCombo = w.comboCount;
+      runStatsRef.current.maxCombo = w.maxCombo;
+    }
+
+    if (w.hitstop <= 0) {
+      w.hitstop = isArmorBreak || isCounter || isKnifeCrit ? 0.045 : 0.022;
+    }
+    addTrauma(w, isArmorBreak || isCounter ? 0.38 : 0.18);
+
+    if (!e.isBoss || e.aiState === 'STUNNED' || isKnifeHit) {
+      if (!e.isBoss || e.aiState === 'STUNNED') {
+        e.vx = knockX;
+        e.vy = knockY;
+      }
+      if (!e.isBoss && !e.isDrone) {
+        e.hurtTimer = isKnifeHit ? 0.28 : 0.24;
+        e.aiState = 'HURT';
+        e.aimLaserActive = false;
+      }
+    }
+
+    const hitDir = Math.sign(knockX || (p.facingRight ? 1 : -1));
+    spawnParticles(
+      w,
+      e.x + e.w / 2,
+      e.y + e.h / 2,
+      isCounter ? '#fde047' : isKnifeCrit ? '#fb7185' : isArmorBreak ? '#fbbf24' : '#ffffff',
+      isCounter || isArmorBreak || isKnifeCrit ? 14 : 8,
+      250,
+      hitDir * 110,
+    );
+    addFloatingText(
+      w,
+      e.x + e.w / 2,
+      e.y - 8,
+      isCounter
+        ? `COUNTER ${finalDmg}!`
+        : isKnifeCrit
+          ? `CRIT ${finalDmg}!`
+          : `${finalDmg}`,
+      isCounter || isArmorBreak
+        ? '#fde047'
+        : isKnifeCrit
+          ? '#fb7185'
+          : '#ffffff',
+      isCounter ? 1.3 : isKnifeCrit ? 1.22 : isArmorBreak ? 1.18 : 1,
+    );
+
+    if (e.isBoss && !e.phase2 && e.hp > 0 && e.hp <= e.maxHp * 0.5) {
+      e.phase2 = true;
+      e.guardTimer = 0;
+      gameAudio.playBossRoar();
+      addTrauma(w, 0.55);
+      const midX = w.arenaLockMinX !== null && w.arenaLockMaxX !== null
+        ? (w.arenaLockMinX + w.arenaLockMaxX) / 2
+        : e.x;
+      // Guided stamina recovery only when low HP during Boss Phase II — no free ammo pinata!
+      if (p.hp < p.maxHp * 0.55) {
+        spawnDrop(w, 'chai', midX + 32, 420, `p2_chai_${e.id}`);
+      }
+      addFloatingText(
+        w,
+        e.x + e.w / 2,
+        e.y - 36,
+        e.kind === 'don_kaal' ? 'PHASE II: EMPEROR WRATH!' : 'ENRAGED PHASE II!',
+        '#ef4444',
+        1.35,
+      );
+      spawnParticles(w, e.x + e.w / 2, e.y + e.h / 2, '#ef4444', 24, 340);
+    }
+
+    if (e.hp <= 0) {
+      e.aiState = 'DEATH';
+      e.aimLaserActive = false;
+      e.deathTimer = e.isBoss ? 1.55 : e.isDrone ? 0.25 : 0.65;
+      e.vx = hitDir * 220;
+      e.vy = -210;
+      addTrauma(w, e.isBoss ? 0.85 : 0.3);
+      gameAudio.playChiptuneExplosion();
+      spawnParticles(w, e.x + e.w / 2, e.y + e.h / 2, '#f59e0b', e.isBoss ? 34 : 16, 320);
+
+      const pts = e.isBoss
+        ? getConfig('scorePerBoss')
+        : e.isDrone
+          ? 75
+          : getConfig('scorePerHenchman');
+      setGameState((prev) => ({...prev, score: prev.score + pts}));
+
+      // Sub-NPCs NEVER drop free ammo — occasional chai heal ONLY when Sheru needs recovery!
+      if (!e.isBoss && !e.isDrone && p.hp < p.maxHp * 0.72 && Math.random() < 0.26) {
+        spawnDrop(w, 'chai', e.x + e.w / 2, e.y + 20, `edrop_${e.id}_${w.time}`);
+      }
+
+      if (e.isBoss) {
+        w.bossState = 'DEFEATED';
+        w.arenaLockMinX = null;
+        w.arenaLockMaxX = null;
+        setBossMusicActive(false);
+        p.glintTimer = 1.4;
+        gameAudio.playLevelUpStinger();
+
+        if (w.levelDef.id === totalLevels) {
+          w.enemies.forEach((other) => {
+            if (other.id !== e.id && !other.isBoss) other.aiState = 'DEATH';
+          });
+          w.projectiles = [];
+          w.cutsceneActive = true;
+          w.cutsceneTimer = 0;
+          w.raniPos.cageBroken = true;
+          spawnParticles(w, w.raniPos.x + 28, w.raniPos.y + 40, '#fde047', 40, 360);
+        } else {
+          // Every Boss defeat triggers a silent Sheru & Rani memory flashback cinematic before the next zone!
+          w.enemies.forEach((other) => {
+            if (other.id !== e.id) other.aiState = 'DEATH';
+          });
+          w.projectiles = [];
+          w.memoryTotal = 4.2;
+          w.memoryTimer = 4.2;
+          w.memoryZoneId = w.levelDef.id;
+        }
+      }
+    }
+  };
+
+  const hasFloorAhead = (w: WorldRuntime, checkX: number, footY: number): boolean => {
+    for (const plat of w.platforms) {
+      if (plat.isWall) continue;
+      if (checkX >= plat.x + 6 && checkX <= plat.x + plat.width - 6 && Math.abs(plat.y - footY) <= 22) {
+        return true;
+      }
+    }
+    return false;
+  };
+
+  // --- PLATFORM-TRACING CHASE HELPER FOR BOSSES & FIGHTERS ---
+  const pursueTargetOnPlatforms = (
+    e: RuntimeEnemy,
+    p: PlayerState,
+    w: WorldRuntime,
+    chaseSpeed: number,
+    canJumpPlatforms: boolean,
+  ) => {
+    const ecx = e.x + e.w / 2;
+    const eBottom = e.y + e.h;
+    const pcx = p.x + p.w / 2;
+    const pBottom = p.y + p.h;
+    const dxToP = pcx - ecx;
+    const dyFeet = pBottom - eBottom;
+
+    if (dyFeet > 52 && e.standingOnOneWay && e.dropThroughTimer <= 0) {
+      e.dropThroughTimer = 0.34;
+      e.grounded = false;
+      e.vy = Math.max(e.vy, 90);
+    }
+
+    if (canJumpPlatforms && dyFeet < -44 && e.grounded && e.jumpCooldown <= 0) {
+      let bestPlat: RuntimePlatform | null = null;
+      let bestScore = Infinity;
+      for (const plat of w.platforms) {
+        if (plat.isWall) continue;
+        const heightGain = eBottom - plat.y;
+        if (heightGain < 24 || heightGain > 225) continue;
+        const nearestX = clamp(ecx, plat.x + 20, plat.x + plat.width - 20);
+        const distX = Math.abs(nearestX - ecx);
+        const playerDistToPlat = Math.abs(pcx - clamp(pcx, plat.x, plat.x + plat.width));
+        const score = distX + playerDistToPlat * 0.8;
+        if (distX < 340 && score < bestScore) {
+          bestScore = score;
+          bestPlat = plat;
+        }
+      }
+
+      if (bestPlat) {
+        const platTargetX = clamp(pcx, bestPlat.x + 26, bestPlat.x + bestPlat.width - 26);
+        const distToEdge = platTargetX - ecx;
+        if (Math.abs(distToEdge) < 145) {
+          e.vy = -760;
+          e.grounded = false;
+          e.jumpCooldown = 0.65;
+          e.vx = clamp(distToEdge * 2.2, -chaseSpeed * 1.25, chaseSpeed * 1.25);
+          return;
+        } else {
+          const dir = Math.sign(distToEdge);
+          if (!e.grounded || hasFloorAhead(w, ecx + dir * 24, eBottom)) {
+            e.vx = dir * chaseSpeed;
+            e.facingRight = e.vx > 0;
+          } else {
+            e.vx = 0;
+          }
+          return;
+        }
+      } else if (Math.abs(dxToP) < 180) {
+        e.vy = -720;
+        e.grounded = false;
+        e.jumpCooldown = 0.7;
+        e.vx = Math.sign(dxToP || 1) * chaseSpeed * 1.15;
+        return;
+      }
+    }
+
+    if (Math.abs(dxToP) > 26) {
+      const dir = Math.sign(dxToP);
+      if (e.grounded && !hasFloorAhead(w, ecx + dir * 24, eBottom)) {
+        if (canJumpPlatforms && e.jumpCooldown <= 0 && Math.abs(dxToP) < 260) {
+          e.vy = -710;
+          e.grounded = false;
+          e.jumpCooldown = 0.75;
+          e.vx = dir * chaseSpeed * 1.15;
+        } else {
+          e.vx = 0;
+        }
+      } else {
+        e.vx = dir * chaseSpeed;
+      }
+    } else {
+      e.vx = 0;
+    }
+  };
+
+  // --- MAIN FIXED-STEP UPDATE ---
+  const update = (dt: number) => {
+    const w = worldRef.current;
+    const p = playerRef.current;
+
+    if (storyStepRef.current > 0) {
+      if (w) w.time += dt;
+      storyTimerRef.current += dt;
+      // Single continuous silent 7.5-second opening cinema (Golden dusk -> Don Kaal abduction -> Sabre resolve)
+      if (storyTimerRef.current >= 7.5) {
+        finishStoryAndPlay();
+      }
+      return;
+    }
+
+    if (gameStateRef.current.status === 'START') {
+      if (w && p) {
+        w.time += dt;
+        p.anim = sheruSpriteRef.current!.getNextState(
+          {...p.anim, currentAction: 'IDLE'},
+          dt,
+        );
+        w.raniPos.anim = raniSpriteRef.current!.getNextState(
+          {...w.raniPos.anim, currentAction: 'IDLE'},
+          dt,
+        );
+      }
+      return;
+    }
+
+    if (
+      gameStateRef.current.status !== 'PLAYING' ||
+      isGameMenuOpenRef.current ||
+      isHowToPlayOpenRef.current ||
+      bridgeState.platformPaused ||
+      bridgeState.adShowing
+    ) {
+      return;
+    }
+
+    if (!p || !w) return;
+
+    w.shakeClock += dt;
+    if (w.trauma > 0) {
+      w.trauma = Math.max(0, w.trauma - 1.5 * dt);
+    }
+
+    if (w.hitstop > 0) {
+      w.hitstop = Math.max(0, w.hitstop - dt);
+      return;
+    }
+
+    w.time += dt;
+    if (w.shakeTime > 0) w.shakeTime = Math.max(0, w.shakeTime - dt);
+    if (stageBannerTimerRef.current > 0) {
+      stageBannerTimerRef.current = Math.max(0, stageBannerTimerRef.current - dt);
+    }
+    if (w.goPromptTimer > 0) w.goPromptTimer = Math.max(0, w.goPromptTimer - dt);
+    if (w.whipVisual) {
+      w.whipVisual.ttl -= dt;
+      if (w.whipVisual.ttl <= 0) w.whipVisual = null;
+    }
+
+    // --- CUTSCENE: RESCUE RANI IN LEVEL 4 ---
+    if (w.cutsceneActive) {
+      w.cutsceneTimer += dt;
+      // Let defeated Don Kaal complete his collapse animation cleanly
+      for (const e of w.enemies) {
+        if (e.aiState === 'DEATH') {
+          e.deathTimer = Math.max(0, e.deathTimer - dt);
+          e.vy += getConfig('gravityFalling') * dt;
+          e.x += e.vx * dt;
+          e.y += e.vy * dt;
+          e.vx *= 0.92;
+          for (const plat of w.platforms) {
+            if (!plat.oneWay && e.vy >= 0 && aabbOverlap(e.x, e.y, e.w, e.h, plat.x, plat.y, plat.width, plat.height)) {
+              e.y = plat.y - e.h;
+              e.vy = 0;
+              e.vx = 0;
+            }
+          }
+          const spr = enemySpritesRef.current[e.kind];
+          if (spr && ENEMY_SPRITE_CONFIGS[e.kind]?.DEATH) {
+            e.anim = spr.getNextState({...e.anim, currentAction: 'DEATH'}, dt);
+          }
+        }
+      }
+
+      const meetX = w.raniPos.x - 95;
+      if (Math.abs(p.x - meetX) > 10) {
+        p.facingRight = p.x < meetX;
+        p.vx = (p.x < meetX ? 1 : -1) * 180;
+        p.x += p.vx * dt;
+        p.anim = sheruSpriteRef.current!.getNextState(
+          {...p.anim, currentAction: 'WALK'},
+          dt,
+        );
+      } else {
+        p.vx = 0;
+        p.facingRight = true;
+        p.anim = sheruSpriteRef.current!.getNextState(
+          {...p.anim, currentAction: 'IDLE'},
+          dt,
+        );
+      }
+
+      const raniTargetX = meetX + 75;
+      if (w.raniPos.x > raniTargetX + 8) {
+        w.raniPos.facingRight = false;
+        w.raniPos.x -= 155 * dt;
+        w.raniPos.anim = raniSpriteRef.current!.getNextState(
+          {...w.raniPos.anim, currentAction: 'WALK'},
+          dt,
+        );
+      } else {
+        w.raniPos.facingRight = false;
+        w.raniPos.anim = raniSpriteRef.current!.getNextState(
+          {...w.raniPos.anim, currentAction: w.cutsceneTimer > 1.8 ? 'JUMP' : 'IDLE'},
+          dt,
+        );
+      }
+      if (Math.random() < 0.25) {
+        spawnParticles(w, w.raniPos.x + 10, w.raniPos.y - 10, '#f472b6', 2, 120);
+      }
+
+      w.particles = w.particles.filter((pt) => {
+        pt.ttl -= dt;
+        pt.x += pt.vx * dt;
+        pt.y += pt.vy * dt;
+        if (pt.gravity) pt.vy += pt.gravity * dt;
+        pt.alpha = clamp(pt.ttl / pt.maxTtl, 0, 1);
+        return pt.ttl > 0;
+      });
+
+      // Silent wordless Finale Rescue Cinema (no Hinglish or blocking caption overlay!)
+      publishHud({
+        ...lastHudRef.current,
+        cutsceneCaption: null,
+        bossName: null,
+        stageBanner: null,
+      });
+
+      if (w.cutsceneTimer >= 3.8) {
+        runStatsRef.current.totalTimeSec = w.runTimeSec;
+        setGameState((prev) => ({...prev, status: 'VICTORY'}));
+      }
+      return;
+    }
+
+    // --- WORDLESS SHERU & RANI MEMORY FLASHBACK CUTSCENE (After Any Zone Boss Defeat) ---
+    if (w.memoryTimer > 0) {
+      w.memoryTimer = Math.max(0, w.memoryTimer - dt);
+      p.anim = sheruSpriteRef.current!.getNextState(
+        {...p.anim, currentAction: 'WALK'},
+        dt * 0.75,
+      );
+      w.raniPos.anim = raniSpriteRef.current!.getNextState(
+        {...w.raniPos.anim, currentAction: 'WALK'},
+        dt * 0.75,
+      );
+      publishHud({
+        ...lastHudRef.current,
+        cutsceneCaption: null,
+        bossName: null,
+        stageBanner: null,
+      });
+
+      if (w.memoryTimer <= 0) {
+        const nextLvl = w.levelDef.id + 1;
+        if (nextLvl <= totalLevels) {
+          buildLevelRuntime(nextLvl, {
+            hpRatio: p.hp / p.maxHp,
+            maxHp: p.maxHp,
+            swordTier: p.swordTier,
+            hasKnife: p.hasKnife,
+            activeMelee: p.activeMelee,
+            unlockedGuns: p.unlockedGuns,
+            equippedGun: p.equippedGun,
+            ammo: p.ammo,
+          });
+          setGameState((prev) => ({...prev, level: nextLvl}));
+        }
+      }
+      return;
+    }
+
+    // --- PLAYER KNOCKDOWN / DEATH BEAT BEFORE GAME OVER ---
+    if (p.deathTimer > 0) {
+      p.deathTimer -= dt;
+      p.vy = Math.min(980, p.vy + getConfig('gravityFalling') * dt);
+      p.x = clamp(p.x + p.vx * dt, w.arenaLockMinX ?? 0, (w.arenaLockMaxX ?? w.levelDef.worldWidth) - p.w);
+      p.vx *= 0.92;
+      p.y += p.vy * dt;
+      for (const plat of w.platforms) {
+        if (!plat.isWall && p.vy >= 0 && aabbOverlap(p.x, p.y, p.w, p.h, plat.x, plat.y, plat.width, plat.height)) {
+          p.y = plat.y - p.h;
+          p.vy = 0;
+          p.vx *= 0.78;
+        }
+      }
+      p.anim = sheruSpriteRef.current!.getNextState(
+        {...p.anim, currentAction: 'DEATH'},
+        dt,
+      );
+      w.particles = w.particles.filter((pt) => {
+        pt.ttl -= dt;
+        pt.x += pt.vx * dt;
+        pt.y += pt.vy * dt;
+        if (pt.gravity) pt.vy += pt.gravity * dt;
+        pt.alpha = clamp(pt.ttl / pt.maxTtl, 0, 1);
+        return pt.ttl > 0;
+      });
+      if (p.deathTimer <= 0) {
+        setGameState((prev) => ({...prev, status: 'GAME_OVER'}));
+      }
+      return;
+    }
+
+    w.runTimeSec += dt;
+    runStatsRef.current.totalTimeSec = w.runTimeSec;
+
+    if (w.stageClearTimer > 0) {
+      w.stageClearTimer -= dt;
+      if (w.stageClearTimer <= 0) {
+        const nextLvl = w.levelDef.id + 1;
+        if (nextLvl <= totalLevels) {
+          buildLevelRuntime(nextLvl, {
+            hpRatio: p.hp / p.maxHp,
+            maxHp: p.maxHp,
+            swordTier: p.swordTier,
+            hasKnife: p.hasKnife,
+            activeMelee: p.activeMelee,
+            unlockedGuns: p.unlockedGuns,
+            equippedGun: p.equippedGun,
+            ammo: p.ammo,
+          });
+          setGameState((prev) => ({...prev, level: nextLvl}));
+          return;
+        }
+      }
+    }
+
+    for (const plat of w.platforms) {
+      const prevPx = plat.x;
+      const prevPy = plat.y;
+      if (plat.moveX) {
+        plat.x = plat.baseX + Math.sin(w.time * (plat.speed ?? 1.5)) * plat.moveX;
+      }
+      if (plat.moveY) {
+        plat.y = plat.baseY + Math.sin(w.time * (plat.speed ?? 1.5)) * plat.moveY;
+      }
+      plat.dx = plat.x - prevPx;
+      plat.dy = plat.y - prevPy;
+    }
+
+    if (w.comboCount > 0) {
+      w.comboDecay -= dt;
+      if (w.comboDecay <= 0) w.comboCount = 0;
+    }
+
+    // --- READ INPUTS (Keyboard + Analog Touch + Gamepad) ---
+    const input = inputRef.current;
+    const t = touchRef.current;
+    const usingTouch = t.usingTouch;
+
+    let padX = 0;
+    let padY = 0;
+    let padJump = false;
+    let padSword = false;
+    let padGun = false;
+    let padDodge = false;
+    let padCyclePrev = false;
+    let padCycleNext = false;
+    let padToggleMelee = false;
+    let padPause = false;
+    if (typeof navigator !== 'undefined' && typeof navigator.getGamepads === 'function') {
+      const pads = navigator.getGamepads();
+      for (const pad of pads) {
+        if (!pad) continue;
+        const rawX = pad.axes[0] ?? 0;
+        const rawY = pad.axes[1] ?? 0;
+        const rLen = Math.hypot(rawX, rawY);
+        if (rLen > 0.2) {
+          const scaled = Math.min(1, (rLen - 0.2) / 0.8);
+          padX = (rawX / rLen) * scaled;
+          padY = (rawY / rLen) * scaled;
+        }
+        if (pad.buttons[14]?.pressed) padX = -1;
+        if (pad.buttons[15]?.pressed) padX = 1;
+        if (pad.buttons[12]?.pressed) padY = -1;
+        if (pad.buttons[13]?.pressed) padY = 1;
+        padJump = Boolean(pad.buttons[0]?.pressed);
+        padSword = Boolean(pad.buttons[2]?.pressed);
+        padGun = Boolean(pad.buttons[1]?.pressed || (pad.buttons[7]?.value ?? 0) > 0.35);
+        padDodge = Boolean(pad.buttons[3]?.pressed || pad.buttons[5]?.pressed);
+        padCyclePrev = Boolean(pad.buttons[4]?.pressed);
+        padCycleNext = Boolean(pad.buttons[6]?.pressed);
+        padToggleMelee = Boolean(pad.buttons[8]?.pressed);
+        padPause = Boolean(pad.buttons[9]?.pressed);
+        break;
+      }
+    }
+    if (padPause && !prevBtnsRef.current.padPause) {
+      setIsGameMenuOpen((open) => !open);
+    }
+
+    const keyX = (input.actions.right ? 1 : 0) - (input.actions.left ? 1 : 0);
+    const keyY = (input.actions.down ? 1 : 0) - (input.actions.up ? 1 : 0);
+    const shapedTouchX = t.stickActive
+      ? shapeAxis(t.stickX, getConfig('touchDeadZone'), getConfig('touchSteerExpo'))
+      : 0;
+    const shapedTouchY = t.stickActive
+      ? shapeAxis(t.stickY, getConfig('touchDeadZone'), getConfig('touchSteerExpo'))
+      : 0;
+
+    const moveX = Math.abs(shapedTouchX) > 0.01 ? shapedTouchX : Math.abs(padX) > 0.01 ? padX : keyX;
+    const moveY = Math.abs(shapedTouchY) > 0.01 ? shapedTouchY : Math.abs(padY) > 0.01 ? padY : keyY;
+
+    const jumpHeld = Boolean(extraKeysRef.current.jump || t.held.jump || padJump);
+    const swordHeld = Boolean(extraKeysRef.current.sword || padSword);
+    const gunHeld = Boolean(extraKeysRef.current.gun || t.held.gun || padGun);
+    const dodgeHeld = Boolean(extraKeysRef.current.dodge || padDodge);
+    const cyclePrevHeld = Boolean(extraKeysRef.current.cyclePrev || padCyclePrev);
+    const cycleNextHeld = Boolean(extraKeysRef.current.cycleNext || padCycleNext);
+    const toggleMeleeHeld = Boolean(extraKeysRef.current.toggleMelee || padToggleMelee);
+    const dropKnifeHeld = Boolean(extraKeysRef.current.dropKnife);
+
+    const jumpJustPressed = jumpHeld && !prevBtnsRef.current.jump;
+    const jumpJustReleased = !jumpHeld && prevBtnsRef.current.jump;
+
+    const touchSwordTap = (t.taps.sword ?? 0) > prevBtnsRef.current.touchSwordCount;
+    const touchGunTap = (t.taps.gun ?? 0) > prevBtnsRef.current.touchGunCount;
+    const touchDodgeTap = (t.taps.dodge ?? 0) > prevBtnsRef.current.touchDodgeCount;
+
+    const swordPressed = (swordHeld && !prevBtnsRef.current.sword) || touchSwordTap;
+    const gunPressed =
+      (gunHeld && !prevBtnsRef.current.gun) ||
+      touchGunTap ||
+      (p.equippedGun === 'syndicate_smg' && gunHeld && p.gunCooldown <= 0);
+    const dodgePressed = (dodgeHeld && !prevBtnsRef.current.dodge) || touchDodgeTap;
+    const cyclePrevPressed = cyclePrevHeld && !prevBtnsRef.current.cyclePrev;
+    const cycleNextPressed = cycleNextHeld && !prevBtnsRef.current.cycleNext;
+    const toggleMeleePressed = toggleMeleeHeld && !prevBtnsRef.current.toggleMelee;
+    const dropKnifePressed = dropKnifeHeld && !prevBtnsRef.current.dropKnife;
+
+    prevBtnsRef.current = {
+      jump: jumpHeld,
+      sword: swordHeld,
+      gun: gunHeld,
+      dodge: dodgeHeld,
+      cyclePrev: cyclePrevHeld,
+      cycleNext: cycleNextHeld,
+      toggleMelee: toggleMeleeHeld,
+      dropKnife: dropKnifeHeld,
+      padPause,
+      touchSwordCount: t.taps.sword ?? 0,
+      touchGunCount: t.taps.gun ?? 0,
+      touchDodgeCount: t.taps.dodge ?? 0,
+    };
+
+    if (cyclePrevPressed) cycleEquippedGun(-1);
+    if (cycleNextPressed) cycleEquippedGun(1);
+    if (toggleMeleePressed) selectMeleeMode();
+    if (dropKnifePressed) dropEquippedKnife();
+
+    // Game-time action buffering (prevents dropped melee/dodge presses near recovery end)
+    if (swordPressed) p.meleeBufferTimer = 0.14;
+    else if (p.meleeBufferTimer > 0) p.meleeBufferTimer = Math.max(0, p.meleeBufferTimer - dt);
+
+    if (dodgePressed) p.dodgeBufferTimer = 0.14;
+    else if (p.dodgeBufferTimer > 0) p.dodgeBufferTimer = Math.max(0, p.dodgeBufferTimer - dt);
+
+    const pcx = p.x + p.w / 2;
+    const pcy = p.y + p.h / 2;
+
+    if (p.invulnTimer > 0) p.invulnTimer = Math.max(0, p.invulnTimer - dt);
+    if (p.hurtTimer > 0) p.hurtTimer = Math.max(0, p.hurtTimer - dt);
+    if (p.hitFlash > 0) p.hitFlash = Math.max(0, p.hitFlash - dt);
+    if (p.dashCooldown > 0) p.dashCooldown = Math.max(0, p.dashCooldown - dt);
+    if (p.dodgeCounterTimer > 0) p.dodgeCounterTimer = Math.max(0, p.dodgeCounterTimer - dt);
+    if (p.comboWindow > 0) p.comboWindow = Math.max(0, p.comboWindow - dt);
+    if (p.glintTimer > 0) p.glintTimer = Math.max(0, p.glintTimer - dt);
+    if (p.gunCooldown > 0) p.gunCooldown = Math.max(0, p.gunCooldown - dt);
+    if (p.gunPoseTimer > 0) p.gunPoseTimer = Math.max(0, p.gunPoseTimer - dt);
+    if (p.muzzleFlashTimer > 0) p.muzzleFlashTimer = Math.max(0, p.muzzleFlashTimer - dt);
+    if (p.wallCoyoteTimer > 0) p.wallCoyoteTimer = Math.max(0, p.wallCoyoteTimer - dt);
+    if (p.wallJumpLockTimer > 0) p.wallJumpLockTimer = Math.max(0, p.wallJumpLockTimer - dt);
+
+    p.squashX = approach(p.squashX, 1, 14, dt);
+    p.squashY = approach(p.squashY, 1, 14, dt);
+
+    if (p.dashTimer > 0 && !p.dodgeRewardedThisDash) {
+      const nearAttack = w.enemies.some(
+        (e) =>
+          e.aiState === 'ATTACK' &&
+          Math.hypot(e.x + e.w / 2 - pcx, e.y + e.h / 2 - pcy) < 92,
+      );
+      const nearProj = w.projectiles.some(
+        (pr) => !pr.fromPlayer && Math.hypot(pr.x - pcx, pr.y - pcy) < 64,
+      );
+      if (nearAttack || nearProj) {
+        grantDodgeReward(p, w);
+      }
+    }
+
+    const targetAim = moveY < -0.35 ? -0.58 : moveY > 0.35 && !p.grounded ? 0.44 : 0;
+    p.aimAngle = approach(p.aimAngle, targetAim, 18, dt);
+
+    // --- DODGE ROLL / TACTICAL DASH ---
+    if (p.dodgeBufferTimer > 0 && p.dashCooldown <= 0 && p.hurtTimer <= 0) {
+      p.dodgeBufferTimer = 0;
+      p.dashTimer = getConfig('dashDuration');
+      p.dashCooldown = getConfig('dashCooldown');
+      p.invulnTimer = Math.max(p.invulnTimer, getConfig('dodgeIframes'));
+      p.dodgeRewardedThisDash = false;
+      p.attackTimer = 0;
+      p.slideTimer = 0;
+      const dir = Math.abs(moveX) > 0.2 ? Math.sign(moveX) : p.facingRight ? 1 : -1;
+      p.facingRight = dir > 0;
+      p.vx = dir * getConfig('dashSpeed');
+      p.vy = 0;
+      p.squashX = 1.18;
+      p.squashY = 0.82;
+      gameAudio.playRetroJump();
+      spawnParticles(w, pcx, p.y + p.h, '#e2e8f0', 8, 170);
+    }
+
+    // --- GUN FIRE (X / K / GUN BUTTON — WORKS IN IDLE, WALK, RUN, JUMP, CROUCH & WALL-CLING) ---
+    if (gunPressed && p.hurtTimer <= 0 && p.gunCooldown <= 0 && p.dashTimer <= 0) {
+      p.attackTimer = 0;
+      p.slideTimer = 0;
+      p.gunPoseTimer = 0.52;
+      if (p.ammo[p.equippedGun] <= 0) {
+        const fallback = p.unlockedGuns.find((gid) => p.ammo[gid] > 0);
+        if (fallback) {
+          p.equippedGun = fallback;
+          addFloatingText(w, pcx, p.y - 16, `SWITCHED: ${GUN_SPECS[fallback].shortName}`, '#fbbf24', 1);
+        } else {
+          p.gunCooldown = 0.65;
+          gameAudio.playCrispClick();
+          if (w.time >= guidedHintCooldownRef.current) {
+            guidedHintCooldownRef.current = w.time + 2.4;
+            addFloatingText(w, pcx, p.y - 18, 'NO AMMO! USE SABRE (Z/J)', '#fb923c', 1.05);
+          }
+        }
+      }
+
+      if (p.ammo[p.equippedGun] > 0) {
+        const spec = GUN_SPECS[p.equippedGun];
+        p.ammo[p.equippedGun] -= 1;
+        p.gunCooldown = spec.fireCooldown;
+        p.muzzleFlashTimer = 0.09;
+        p.gunPoseTimer = p.equippedGun === 'heavy_shotgun' ? 0.6 : 0.52;
+        if (p.wallSlideDir !== 0 && !p.grounded) {
+          p.facingRight = p.wallSlideDir === -1;
+        } else if (Math.abs(moveX) > 0.2) {
+          p.facingRight = moveX > 0;
+        }
+
+        const dirSign = p.facingRight ? 1 : -1;
+        const {action: shootAct, stance: shootStance} = resolveSheruShootAction(p);
+        const shootCfg = sheruSpriteRef.current!.getConfigForAction(shootAct);
+        // Frame 0 of SMG/Shotgun/Rifle aims cleanly straight along horizon; frame 1 pistol shows muzzle flash align
+        const blastFrame =
+          p.equippedGun === 'gold_pistol' && shootStance === 'STAND'
+            ? 1
+            : shootStance === 'STAND'
+              ? 0
+              : (shootCfg?.startFrame ?? 0);
+        p.anim = {
+          currentAction: shootAct,
+          currentFrame: blastFrame,
+          timer: 0,
+        };
+        const {muzzleX, muzzleY, ejectX, ejectY} = getSheruGunWorldAnchors(
+          p.x,
+          p.y,
+          p.w,
+          p.h,
+          p.drawSize,
+          p.facingRight,
+          shootStance,
+          p.equippedGun,
+          p.aimAngle,
+        );
+        const baseAngle = p.facingRight ? p.aimAngle : Math.PI - p.aimAngle;
+
+        for (let b = 0; b < spec.pellets; b++) {
+          const pelletOffset =
+            spec.pellets > 1
+              ? (b / (spec.pellets - 1) - 0.5) * spec.spread
+              : (Math.random() - 0.5) * spec.spread;
+          const a = baseAngle + pelletOffset;
+          // Push bullet origin +12px cleanly clear ahead of the gun barrel nozzle
+          const bx = muzzleX + Math.cos(a) * 12;
+          const by = muzzleY + Math.sin(a) * 12;
+          w.projectiles.push({
+            id: `p_bul_${w.time}_${b}_${Math.random()}`,
+            fromPlayer: true,
+            kind: 'bullet',
+            x: bx,
+            y: by,
+            prevX: bx,
+            prevY: by,
+            spawnX: bx,
+            spawnY: by,
+            vx: Math.cos(a) * spec.speed,
+            vy: Math.sin(a) * spec.speed,
+            radius: spec.piercing ? 6 : 4.5,
+            damage: spec.damage,
+            ttl: 1.4,
+            color: spec.color,
+            piercing: spec.piercing,
+            armorBreak: spec.armorBreak,
+            hitIds: new Set(),
+          });
+        }
+
+        for (let s = 0; s < 3; s++) {
+          w.particles.push({
+            x: muzzleX + dirSign * (2 + s * 3),
+            y: muzzleY + (Math.random() - 0.5) * 4,
+            vx: dirSign * (45 + Math.random() * 55),
+            vy: -28 - Math.random() * 35,
+            size: 3 + Math.random() * 2.5,
+            color: '#e2e8f0',
+            alpha: 0.65,
+            ttl: 0.24 + Math.random() * 0.14,
+            maxTtl: 0.38,
+            gravity: -30,
+          });
+        }
+
+        w.particles.push({
+          x: ejectX,
+          y: ejectY,
+          vx: -dirSign * (85 + Math.random() * 65),
+          vy: -170 - Math.random() * 70,
+          size: 5,
+          color: p.equippedGun === 'heavy_shotgun' ? '#ef4444' : '#fbbf24',
+          alpha: 1,
+          ttl: 0.62,
+          maxTtl: 0.62,
+          gravity: 700,
+          isShell: true,
+          rot: Math.random() * Math.PI,
+          vRot: (Math.random() > 0.5 ? 1 : -1) * 14,
+        });
+
+        if (p.equippedGun === 'syndicate_smg') gameAudio.playSmgShot();
+        else if (p.equippedGun === 'heavy_shotgun') {
+          gameAudio.playShotgunBlast();
+          addTrauma(w, 0.15);
+        } else if (p.equippedGun === 'marksman_rifle') {
+          gameAudio.playRifleCrack();
+          addTrauma(w, 0.12);
+        } else {
+          gameAudio.playGunshotBlast();
+        }
+      }
+    }
+
+    // --- MELEE ATTACK: SWORD OR COMBAT KNIFE (BUFFERED) ---
+    if (p.meleeBufferTimer > 0 && p.hurtTimer <= 0 && p.dashTimer <= 0 && p.attackTimer <= 0.04) {
+      p.meleeBufferTimer = 0;
+      p.attackHasHitIds.clear();
+      p.gunPoseTimer = 0;
+      p.slideTimer = 0;
+      if (Math.abs(moveX) > 0.15) p.facingRight = moveX > 0;
+
+      if (!p.grounded && moveY > 0.4) {
+        p.attackKind = 'DIVE_SLASH';
+        p.attackDuration = 0.44;
+        p.attackTimer = 0.44;
+        p.vx = (p.facingRight ? 1 : -1) * 420;
+        p.vy = 640;
+      } else if (moveY < -0.45) {
+        p.attackKind = 'UPPERCUT';
+        p.attackDuration = 0.34;
+        p.attackTimer = 0.34;
+        p.vy = Math.min(p.vy, -460);
+        p.grounded = false;
+      } else if (p.activeMelee === 'knife' && p.hasKnife) {
+        p.knifeComboStep = (p.knifeComboStep + 1) % 2;
+        p.attackKind = p.knifeComboStep === 0 ? 'KNIFE_1' : 'KNIFE_2';
+        p.attackDuration = 0.14;
+        p.attackTimer = 0.14;
+        p.vx += (p.facingRight ? 1 : -1) * 185;
+      } else {
+        p.comboStep = p.comboWindow > 0 ? (p.comboStep + 1) % 3 : 0;
+        p.comboWindow = 0.58;
+        p.attackKind =
+          p.comboStep === 0 ? 'SLASH_1' : p.comboStep === 1 ? 'SLASH_2' : 'SLASH_3';
+        p.attackDuration = p.comboStep === 2 ? 0.3 : 0.22;
+        p.attackTimer = p.attackDuration;
+        p.vx += (p.facingRight ? 1 : -1) * 145;
+      }
+
+      w.slashArcs.push({
+        x: pcx,
+        y: p.y + 44,
+        facingRight: p.facingRight,
+        kind: p.attackKind,
+        isKatana: p.swordTier === 2,
+        ttl: p.attackTimer,
+        maxTtl: p.attackTimer,
+      });
+      if (p.attackKind === 'KNIFE_1' || p.attackKind === 'KNIFE_2') {
+        gameAudio.playKnifeSlash();
+      } else {
+        gameAudio.playSwordClash();
+      }
+    }
+
+    // --- MOVEMENT & PLATFORMER PHYSICS ---
+    const maxSpeed = getConfig('playerMaxSpeedX') * (p.activeMelee === 'knife' && p.hasKnife ? 1.07 : 1);
+
+    if (p.dashTimer > 0) {
+      p.dashTimer -= dt;
+      p.vy = 0;
+      if (Math.floor(w.time * 40) % 2 === 0) {
+        w.afterimages.push({
+          x: p.x,
+          y: p.y,
+          w: p.drawSize,
+          h: p.drawSize,
+          facingRight: p.facingRight,
+          action: p.anim.currentAction,
+          frame: p.anim.currentFrame,
+          alpha: 0.45,
+        });
+      }
+    } else if (p.hurtTimer <= 0) {
+      p.crouching = p.grounded && moveY > 0.45 && Math.abs(moveX) < 0.3;
+      if (p.grounded && moveY > 0.45 && Math.abs(moveX) >= 0.3 && p.slideTimer <= 0) {
+        p.slideTimer = 0.34;
+        p.slideHasHitIds.clear();
+        p.vx = Math.sign(moveX) * maxSpeed * 1.32;
+        gameAudio.playJumpLandingThud();
+      }
+      if (p.slideTimer > 0) {
+        p.slideTimer -= dt;
+        p.vx *= 0.96;
+      } else if (!p.crouching) {
+        const accel = p.grounded ? getConfig('groundAccel') : getConfig('airAccel');
+        const decel = p.grounded ? getConfig('groundDecel') : getConfig('airDecel');
+
+        if (p.wallJumpLockTimer <= 0 && Math.abs(moveX) > 0.1) {
+          p.facingRight = moveX > 0;
+          if (p.grounded && moveX < -0.1 && p.vx > getConfig('skidThreshold')) {
+            p.vx -= getConfig('skidDecel') * dt;
+          } else if (p.grounded && moveX > 0.1 && p.vx < -getConfig('skidThreshold')) {
+            p.vx += getConfig('skidDecel') * dt;
+          } else {
+            p.vx += moveX * accel * dt;
+          }
+          p.vx = clamp(p.vx, -maxSpeed, maxSpeed);
+        } else if (p.wallJumpLockTimer <= 0) {
+          p.vx *= Math.pow(decel, dt * 60);
+          if (Math.abs(p.vx) < 8) p.vx = 0;
+        }
+      } else {
+        p.vx *= 0.7;
+      }
+
+      let grav = getConfig('gravityFalling');
+      if (p.vy < 0) {
+        grav =
+          Math.abs(p.vy) < getConfig('apexThreshold')
+            ? getConfig('gravityApex')
+            : getConfig('gravityRising');
+      }
+      p.vy += grav * dt;
+      if (p.wallSlideDir !== 0 && !p.grounded) {
+        if (moveY < -0.35 && p.gunPoseTimer <= 0) {
+          // Active wall climb!
+          p.vy = -175;
+        } else if (p.vy > getConfig('wallSlideMaxVy')) {
+          p.vy = getConfig('wallSlideMaxVy');
+          if (Math.random() < 0.4) {
+            spawnParticles(
+              w,
+              p.wallSlideDir === 1 ? p.x + p.w : p.x,
+              p.y + 30,
+              '#fde047',
+              1,
+              80,
+            );
+          }
+        }
+      }
+      p.vy = Math.min(p.vy, 980);
+    } else {
+      p.vy += getConfig('gravityFalling') * dt;
+    }
+
+    if (p.grounded) {
+      p.coyoteTimer = 0;
+      p.jumpCount = 0;
+    } else {
+      p.coyoteTimer += dt;
+    }
+
+    if (jumpJustPressed) {
+      p.jumpBufferTimer = getConfig('jumpBufferSeconds');
+    } else if (p.jumpBufferTimer > 0) {
+      p.jumpBufferTimer = Math.max(0, p.jumpBufferTimer - dt);
+    }
+
+    const coyoteWindow = usingTouch ? 0.16 : getConfig('coyoteTimeGracePeriod');
+    const wallDirForJump = p.wallSlideDir !== 0 ? p.wallSlideDir : p.wallCoyoteTimer > 0 ? p.lastWallDir : 0;
+    if (p.jumpBufferTimer > 0 && p.hurtTimer <= 0) {
+      if (p.grounded || (p.coyoteTimer < coyoteWindow && p.jumpCount === 0)) {
+        p.vy = getConfig('playerJumpForce');
+        p.grounded = false;
+        p.jumpCount = 1;
+        p.jumpBufferTimer = 0;
+        p.slideTimer = 0;
+        p.squashX = 0.84;
+        p.squashY = 1.18;
+        gameAudio.playRetroJump();
+        spawnParticles(w, pcx, p.y + p.h, '#fef08a', 6, 120);
+      } else if (wallDirForJump !== 0) {
+        p.vy = getConfig('wallJumpVy');
+        p.vx = -wallDirForJump * getConfig('wallJumpVx');
+        p.facingRight = p.vx > 0;
+        p.wallSlideDir = 0;
+        p.wallCoyoteTimer = 0;
+        p.wallJumpLockTimer = 0.14;
+        p.jumpCount = 1;
+        p.jumpBufferTimer = 0;
+        p.squashX = 0.85;
+        p.squashY = 1.16;
+        gameAudio.playRetroJump();
+        spawnParticles(w, pcx, p.y + p.h / 2, '#fde047', 8, 150);
+      } else if (p.jumpCount < 2) {
+        p.vy = getConfig('playerDoubleJumpForce');
+        p.jumpCount = 2;
+        p.jumpBufferTimer = 0;
+        p.squashX = 0.86;
+        p.squashY = 1.14;
+        gameAudio.playRetroJump();
+        spawnParticles(w, pcx, p.y + p.h, '#f59e0b', 8, 150);
+      }
+    }
+
+    if (
+      jumpJustReleased &&
+      p.vy < 0 &&
+      p.attackKind !== 'UPPERCUT' &&
+      p.wallJumpLockTimer <= 0
+    ) {
+      p.vy *= 0.52;
+    }
+
+    // --- GOLDEN COLLISION RULE (X then Y, separated) ---
+    const wasGrounded = p.grounded;
+    const prevWallDir = p.wallSlideDir;
+    p.wallSlideDir = 0;
+
+    p.x += p.vx * dt;
+    const minBoundX = w.arenaLockMinX ?? 0;
+    const maxBoundX = (w.arenaLockMaxX ?? w.levelDef.worldWidth) - p.w;
+    p.x = clamp(p.x, minBoundX, maxBoundX);
+
+    for (const plat of w.platforms) {
+      if (plat.oneWay) continue;
+      if (aabbOverlap(p.x, p.y, p.w, p.h, plat.x, plat.y, plat.width, plat.height)) {
+        if (p.vx > 0) {
+          p.x = plat.x - p.w;
+          if (!p.grounded && plat.isWall && moveX > 0.1) p.wallSlideDir = 1;
+        } else if (p.vx < 0) {
+          p.x = plat.x + plat.width;
+          if (!p.grounded && plat.isWall && moveX < -0.1) p.wallSlideDir = -1;
+        }
+        p.vx = 0;
+      } else if (!p.grounded && plat.isWall && p.y + p.h > plat.y + 8 && p.y < plat.y + plat.height - 8) {
+        // Maintain wall grip smoothly while pressing toward an adjacent wall
+        if (moveX > 0.1 && Math.abs(p.x + p.w - plat.x) <= 2.5) {
+          p.wallSlideDir = 1;
+        } else if (moveX < -0.1 && Math.abs(p.x - (plat.x + plat.width)) <= 2.5) {
+          p.wallSlideDir = -1;
+        }
+      }
+    }
+
+    if (p.wallSlideDir !== 0) {
+      if (prevWallDir === 0) gameAudio.playWallGrab();
+      p.lastWallDir = p.wallSlideDir;
+      p.wallCoyoteTimer = 0.14;
+      if (p.gunPoseTimer <= 0) {
+        p.facingRight = p.wallSlideDir === 1;
+      }
+    }
+
+    const prevBottom = p.y + p.h;
+    p.y += p.vy * dt;
+    p.grounded = false;
+
+    const dropThrough = moveY > 0.72 && jumpJustPressed;
+    for (const plat of w.platforms) {
+      if (plat.oneWay) {
+        const carryMargin = plat.dy > 0 ? 18 + Math.abs(plat.dy) : 16;
+        if (
+          !dropThrough &&
+          p.vy >= 0 &&
+          prevBottom <= plat.y + carryMargin &&
+          aabbOverlap(p.x, p.y, p.w, p.h + (wasGrounded && plat.dy > 0 ? plat.dy + 2 : 0), plat.x, plat.y, plat.width, plat.height)
+        ) {
+          p.y = plat.y - p.h;
+          if (p.attackKind === 'DIVE_SLASH' && p.attackTimer > 0) {
+            p.attackTimer = 0;
+            addTrauma(w, 0.35);
+            gameAudio.playJumpLandingThud();
+            spawnParticles(w, p.x + p.w / 2, p.y + p.h, '#fbbf24', 14, 240);
+          }
+          p.vy = 0;
+          p.grounded = true;
+          p.x = clamp(p.x + plat.dx, minBoundX, maxBoundX);
+        }
+      } else if (
+        aabbOverlap(p.x, p.y, p.w, p.h, plat.x, plat.y, plat.width, plat.height)
+      ) {
+        if (p.vy >= 0) {
+          p.y = plat.y - p.h;
+          if (p.attackKind === 'DIVE_SLASH' && p.attackTimer > 0) {
+            p.attackTimer = 0;
+            addTrauma(w, 0.35);
+            gameAudio.playJumpLandingThud();
+            spawnParticles(w, p.x + p.w / 2, p.y + p.h, '#fbbf24', 14, 240);
+          }
+          p.vy = 0;
+          p.grounded = true;
+          p.x = clamp(p.x + plat.dx, minBoundX, maxBoundX);
+        } else if (p.vy < 0) {
+          const overlapLeft = p.x + p.w - plat.x;
+          const overlapRight = plat.x + plat.width - p.x;
+          const nudgeThresh = getConfig('cornerCorrectionThreshold');
+          if (overlapLeft > 0 && overlapLeft < nudgeThresh) p.x -= overlapLeft;
+          else if (overlapRight > 0 && overlapRight < nudgeThresh) p.x += overlapRight;
+          else {
+            p.y = plat.y + plat.height;
+            p.vy = 0;
+          }
+        }
+      }
+    }
+
+    if (!wasGrounded && p.grounded && p.vy === 0) {
+      p.squashX = 1.15;
+      p.squashY = 0.85;
+      gameAudio.playJumpLandingThud();
+      spawnParticles(w, p.x + p.w / 2, p.y + p.h, 'rgba(226,232,240,0.8)', 4, 90);
+    }
+
+    if (p.y > w.levelDef.worldHeight + 80) {
+      hurtPlayer(p, w, 16, -1);
+      if (p.hp > 0) {
+        p.y = 320;
+        p.x = Math.max(w.arenaLockMinX ?? 80, p.x - 140);
+        p.vy = 0;
+      }
+    }
+
+    for (const haz of w.levelDef.hazards) {
+      if (haz.kind === 'toxic') {
+        if (aabbOverlap(p.x, p.y, p.w, p.h, haz.x, haz.y, haz.width, haz.height)) {
+          hurtPlayer(p, w, 18, p.facingRight ? -1 : 1);
+          p.vy = -520;
+        }
+      } else if (haz.kind === 'fire') {
+        if (aabbOverlap(p.x + 6, p.y + 8, p.w - 12, p.h - 6, haz.x, haz.y + 4, haz.width, haz.height - 4)) {
+          hurtPlayer(p, w, 16, p.facingRight ? -1 : 1);
+          p.vy = -520;
+          spawnParticles(w, p.x + p.w / 2, haz.y, '#fb923c', 10, 210);
+        }
+      } else if (haz.kind === 'laser') {
+        if (getLaserPhase(haz, w.time) === 'ON') {
+          if (aabbOverlap(p.x, p.y, p.w, p.h, haz.x, haz.y, haz.width, haz.height)) {
+            hurtPlayer(p, w, 20, p.facingRight ? -1 : 1);
+          }
+        }
+      }
+    }
+
+    for (const c of w.crates) {
+      if (c.hitFlash > 0) c.hitFlash = Math.max(0, c.hitFlash - dt);
+    }
+
+    // --- PLAYER MELEE HITBOXES (SWORD & COMBAT KNIFE) ---
+    if (p.attackTimer > 0) {
+      p.attackTimer = Math.max(0, p.attackTimer - dt);
+      const isKnifeAttack = p.attackKind === 'KNIFE_1' || p.attackKind === 'KNIFE_2';
+      const isFinisher =
+        p.attackKind === 'SLASH_3' ||
+        p.attackKind === 'UPPERCUT' ||
+        p.attackKind === 'DIVE_SLASH';
+      const katanaReach = p.swordTier === 2 ? 18 : 0;
+      const reach = isKnifeAttack
+        ? 64
+        : (p.attackKind === 'SLASH_3' ? 98 : 82) + katanaReach;
+      const hx = p.facingRight ? p.x + p.w * 0.4 : p.x + p.w * 0.6 - reach;
+      const hy = p.attackKind === 'UPPERCUT' ? p.y - 26 : p.y + 6;
+      const hw = reach;
+      const hh = p.attackKind === 'UPPERCUT' ? p.h + 26 : p.h - 6;
+
+      const baseSword = getConfig('baseAttack') + (p.swordTier === 2 ? 8 : 0);
+      const finisherDmg = getConfig('heavyDamage') + (p.swordTier === 2 ? 10 : 0);
+      const dmg = isKnifeAttack
+        ? Math.round(baseSword * 0.78)
+        : isFinisher
+          ? finisherDmg
+          : p.attackKind === 'SLASH_2'
+            ? baseSword + 3
+            : baseSword;
+      const armorBreak = isFinisher || p.swordTier === 2;
+
+      for (const c of w.crates) {
+        if (!c.broken && !p.attackHasHitIds.has(c.id)) {
+          if (aabbOverlap(hx, hy, hw, hh, c.x, c.y, c.w, c.h)) {
+            p.attackHasHitIds.add(c.id);
+            c.hp -= isFinisher ? 2 : 1;
+            c.hitFlash = 0.14;
+            gameAudio.playMeleePunch();
+            spawnParticles(w, c.x + c.w / 2, c.y + c.h / 2, '#d97706', 8, 180);
+            if (c.hp <= 0) {
+              c.broken = true;
+              gameAudio.playChiptuneExplosion();
+              spawnDrop(w, c.drop, c.x + c.w / 2, c.y + 10, `drop_${c.id}`);
+            }
+          }
+        }
+      }
+
+      for (const e of w.enemies) {
+        if (e.aiState === 'DEATH' || p.attackHasHitIds.has(e.id)) continue;
+        if (aabbOverlap(hx, hy, hw, hh, e.x, e.y, e.w, e.h)) {
+          const dir = p.facingRight ? 1 : -1;
+          if (!isFinisher && e.isBoss && tryEnemyEvade(e, w, dir, true)) {
+            p.attackHasHitIds.add(e.id);
+            continue;
+          }
+          p.attackHasHitIds.add(e.id);
+          const isFront = e.facingRight !== p.facingRight;
+          const knockY = p.attackKind === 'UPPERCUT' ? -460 : isFinisher ? -200 : -90;
+          const knockX = dir * (isFinisher ? 270 : isKnifeAttack ? 115 : 145);
+          damageEnemy(e, p, w, dmg, armorBreak, knockX, knockY, isFront, isKnifeAttack);
+        }
+      }
+    }
+
+    if (p.slideTimer > 0) {
+      for (const e of w.enemies) {
+        if (e.aiState === 'DEATH' || e.hurtTimer > 0 || p.slideHasHitIds.has(e.id)) continue;
+        if (aabbOverlap(p.x, p.y + 24, p.w, p.h - 24, e.x, e.y, e.w, e.h)) {
+          p.slideHasHitIds.add(e.id);
+          damageEnemy(
+            e,
+            p,
+            w,
+            14,
+            false,
+            (p.facingRight ? 1 : -1) * 210,
+            -220,
+            e.facingRight !== p.facingRight,
+          );
+        }
+      }
+    }
+
+    // --- UPDATE PLAYER SPRITE ANIMATION ---
+    if (p.hurtTimer > 0 || p.attackTimer > 0 || p.slideTimer > 0 || p.dashTimer > 0) {
+      p.gunPoseTimer = 0;
+    }
+
+    let desiredAction = 'IDLE';
+    if (p.hurtTimer > 0) desiredAction = 'HURT';
+    else if (p.attackTimer > 0) {
+      if (p.attackKind === 'KNIFE_1') desiredAction = 'KNIFE_SLASH';
+      else if (p.attackKind === 'KNIFE_2') desiredAction = 'KNIFE_THRUST';
+      else if (p.attackKind === 'UPPERCUT') desiredAction = 'AERIAL_UPPERCUT';
+      else if (p.attackKind === 'DIVE_SLASH') desiredAction = 'AERIAL_DIVE';
+      else desiredAction = 'SWORD_ATTACK';
+    } else if (p.dashTimer > 0) desiredAction = 'DODGE_ROLL';
+    else if (p.slideTimer > 0) desiredAction = 'GROUND_SLIDE';
+    else if (p.gunPoseTimer > 0) desiredAction = resolveSheruShootAction(p).action;
+    else if (p.crouching) desiredAction = 'CROUCH';
+    else if (p.wallSlideDir !== 0 && !p.grounded) desiredAction = 'CLIMB_WALL';
+    else if (!p.grounded) desiredAction = 'JUMP';
+    else if (Math.abs(p.vx) > 220) desiredAction = 'RUN';
+    else if (Math.abs(p.vx) > 15) desiredAction = 'WALK';
+
+    if (desiredAction === 'DODGE_ROLL') {
+      const rollProg = clamp(1 - p.dashTimer / Math.max(0.01, getConfig('dashDuration')), 0, 0.999);
+      p.anim = {currentAction: 'DODGE_ROLL', currentFrame: Math.floor(rollProg * 16), timer: 0};
+    } else if (p.anim.currentAction !== desiredAction) {
+      const cfg = sheruSpriteRef.current!.getConfigForAction(desiredAction);
+      p.anim = {
+        currentAction: desiredAction,
+        currentFrame: cfg?.startFrame ?? 0,
+        timer: 0,
+      };
+    } else if (desiredAction === 'JUMP') {
+      const targetJumpFrame =
+        p.vy < -320 ? 5 : p.vy < -130 ? 7 : p.vy < 130 ? 9 : p.vy < 320 ? 11 : 13;
+      p.anim = {currentAction: 'JUMP', currentFrame: targetJumpFrame, timer: 0};
+    } else {
+      p.anim = sheruSpriteRef.current!.getNextState(p.anim, dt);
+    }
+
+    // --- PICKUPS (INCLUDING FLOOR COMBAT KNIFE & MOVING PLATFORM CARRY) ---
+    const pickupPad = assistOnRef.current ? 18 : 6;
+    for (const item of w.pickups) {
+      if (item.collected) continue;
+      if (item.rePickupCooldown && item.rePickupCooldown > 0) {
+        item.rePickupCooldown = Math.max(0, item.rePickupCooldown - dt);
+      }
+
+      item.vy = Math.min(640, item.vy + 940 * dt);
+      if (item.vx) {
+        item.x = clamp(
+          item.x + item.vx * dt,
+          w.arenaLockMinX ?? 0,
+          (w.arenaLockMaxX ?? w.levelDef.worldWidth) - item.w,
+        );
+      }
+      const prevItemBottom = item.y + item.h;
+      item.y += item.vy * dt;
+
+      for (const plat of w.platforms) {
+        if (plat.isWall) continue;
+        if (
+          item.vy >= 0 &&
+          prevItemBottom <= plat.y + 18 + Math.abs(plat.dy) &&
+          aabbOverlap(item.x, item.y, item.w, item.h + Math.abs(plat.dy), plat.x, plat.y, plat.width, plat.height)
+        ) {
+          item.y = plat.y - item.h;
+          if (!item.bounced && item.vy > 140 && item.vx) {
+            item.vy = -170;
+            item.vx *= 0.45;
+            item.bounced = true;
+          } else {
+            item.vy = 0;
+            item.vx = 0;
+            item.x += plat.dx;
+          }
+        }
+      }
+
+      if ((item.rePickupCooldown ?? 0) > 0) continue;
+
+      if (
+        aabbOverlap(
+          p.x - pickupPad,
+          p.y - pickupPad,
+          p.w + pickupPad * 2,
+          p.h + pickupPad * 2,
+          item.x,
+          item.y,
+          item.w,
+          item.h,
+        )
+      ) {
+        // Combat Knife auto-pickup ONLY when secondary slot is empty!
+        if (item.kind === 'knife') {
+          if (p.hasKnife) continue;
+          item.collected = true;
+          p.hasKnife = true;
+          p.activeMelee = 'knife';
+          const pts = getConfig('scorePerPickup');
+          setGameState((prev) => ({...prev, score: prev.score + pts}));
+          gameAudio.playSwordClash();
+          addFloatingText(w, item.x + item.w / 2, item.y - 16, 'KNIFE EQUIPPED!', '#fb7185', 1.22);
+          spawnParticles(w, item.x + item.w / 2, item.y + item.h / 2, '#fb7185', 10, 180);
+          continue;
+        }
+
+        item.collected = true;
+        const pts = getConfig('scorePerPickup');
+        setGameState((prev) => ({...prev, score: prev.score + pts}));
+
+        if (item.kind === 'chai') {
+          const heal = getConfig('chaiHealAmount');
+          p.hp = Math.min(p.maxHp, p.hp + heal);
+          gameAudio.playPotionGulp();
+          addFloatingText(w, item.x, item.y - 8, `+${heal} HP TONIC!`, '#34d399', 1.1);
+        } else if (item.kind === 'vitality') {
+          const cap = getConfig('vitalityMaxHpCap');
+          const boost = getConfig('vitalityHpBoost');
+          const heal = getConfig('vitalityHealAmount');
+          p.maxHp = Math.min(cap, p.maxHp + boost);
+          p.hp = Math.min(p.maxHp, p.hp + heal + boost);
+          gameAudio.playLevelUpStinger();
+          addFloatingText(w, item.x, item.y - 12, `MAX HP +${boost}!`, '#10b981', 1.25);
+        } else if (item.kind === 'ammo') {
+          const curSpec = GUN_SPECS[p.equippedGun];
+          p.ammo[p.equippedGun] = Math.min(
+            curSpec.maxAmmo,
+            p.ammo[p.equippedGun] + curSpec.pickupAmmo,
+          );
+          for (const gid of p.unlockedGuns) {
+            if (gid !== p.equippedGun) {
+              const s = GUN_SPECS[gid];
+              p.ammo[gid] = Math.min(s.maxAmmo, p.ammo[gid] + Math.ceil(s.pickupAmmo * 0.5));
+            }
+          }
+          gameAudio.playConfirmSelect();
+          addFloatingText(
+            w,
+            item.x,
+            item.y - 10,
+            `+${curSpec.pickupAmmo} AMMO (SAVE FOR ELITES!)`,
+            '#fde047',
+            1.02,
+          );
+        } else if (item.kind === 'weapon') {
+          gameAudio.playPowerupChime();
+          const nextGun = GUN_ORDER.find((g) => !p.unlockedGuns.includes(g));
+          if (!p.unlockedGuns.includes('syndicate_smg')) {
+            p.unlockedGuns.push('syndicate_smg');
+            p.equippedGun = 'syndicate_smg';
+            p.ammo.syndicate_smg = GUN_SPECS.syndicate_smg.startAmmo;
+            p.gunPoseTimer = 0.85;
+            addFloatingText(w, item.x, item.y - 12, 'UNLOCKED: SYNDICATE SMG!', '#38bdf8', 1.25);
+          } else if (!p.unlockedGuns.includes('heavy_shotgun')) {
+            p.unlockedGuns.push('heavy_shotgun');
+            p.equippedGun = 'heavy_shotgun';
+            p.ammo.heavy_shotgun = GUN_SPECS.heavy_shotgun.startAmmo;
+            p.gunPoseTimer = 0.85;
+            addFloatingText(w, item.x, item.y - 12, 'UNLOCKED: HEAVY SHOTGUN!', '#f97316', 1.25);
+          } else if (p.swordTier < 2) {
+            p.swordTier = 2;
+            p.activeMelee = 'sword';
+            addFloatingText(w, item.x, item.y - 12, 'UPGRADED: TITANIUM KATANA!', '#38bdf8', 1.28);
+          } else if (nextGun) {
+            p.unlockedGuns.push(nextGun);
+            p.equippedGun = nextGun;
+            p.ammo[nextGun] = GUN_SPECS[nextGun].startAmmo;
+            p.gunPoseTimer = 0.85;
+            addFloatingText(w, item.x, item.y - 12, `UNLOCKED: ${GUN_SPECS[nextGun].name.toUpperCase()}!`, '#a7f3d0', 1.25);
+          } else {
+            for (const gid of p.unlockedGuns) {
+              p.ammo[gid] = GUN_SPECS[gid].maxAmmo;
+            }
+            addFloatingText(w, item.x, item.y - 12, 'FULL ARSENAL RELOAD!', '#fde047', 1.2);
+          }
+        }
+        spawnParticles(w, item.x + item.w / 2, item.y + item.h / 2, '#fde047', 8, 160);
+      }
+    }
+
+    // --- AMBUSH WAVE & BOSS LOCK-IN TRIGGERS ---
+    if (w.ambushState === 'WAITING' && p.x >= w.levelDef.ambush.triggerX) {
+      w.ambushState = 'ACTIVE';
+      w.arenaLockMinX = w.levelDef.ambush.arenaMinX;
+      w.arenaLockMaxX = w.levelDef.ambush.arenaMaxX;
+      w.levelDef.ambush.spawns.forEach((sp, idx) => {
+        w.enemies.push(
+          createEnemy({
+            id: `ambush_${w.levelDef.id}_${idx}`,
+            kind: sp.kind,
+            x: sp.x,
+            y: sp.y,
+            patrolMinX: w.levelDef.ambush.arenaMinX + 20,
+            patrolMaxX: w.levelDef.ambush.arenaMaxX - 60,
+            spawnedFromWave: true,
+          }),
+        );
+      });
+      addFloatingText(w, pcx, p.y - 40, 'SYNDICATE AMBUSH!', '#f43f5e', 1.35);
+    } else if (w.ambushState === 'ACTIVE') {
+      const aliveAmbush = w.enemies.some(
+        (e) => e.spawnedFromWave && e.aiState !== 'DEATH',
+      );
+      if (!aliveAmbush) {
+        w.ambushState = 'CLEARED';
+        w.arenaLockMinX = null;
+        w.arenaLockMaxX = null;
+        w.goPromptTimer = 3.2;
+        gameAudio.playConfirmSelect();
+      }
+    }
+
+    if (w.bossState === 'WAITING' && p.x >= w.levelDef.boss.triggerX) {
+      const bDef: BossZoneDef = w.levelDef.boss;
+      w.bossState = 'ACTIVE';
+      w.arenaLockMinX = bDef.arenaMinX;
+      w.arenaLockMaxX = bDef.arenaMaxX;
+      const boss = createEnemy({
+        id: `boss_${w.levelDef.id}`,
+        kind: bDef.bossKind,
+        x: bDef.spawnX,
+        y: bDef.spawnY,
+        patrolMinX: bDef.arenaMinX + 20,
+        patrolMaxX: bDef.arenaMaxX - 100,
+        isBoss: true,
+        customName: bDef.bossName,
+        hpScale: bDef.hpScale,
+        auraHex: bDef.auraHex,
+      });
+      w.enemies.push(boss);
+      w.activeBossId = boss.id;
+      setBossMusicActive(true);
+      addFloatingText(w, bDef.spawnX, bDef.spawnY - 40, bDef.bossName, '#ef4444', 1.5);
+    }
+
+    // --- UPDATE ENEMIES & PLATFORM-TRACING BOSS AI ---
+    for (const e of w.enemies) {
+      if (e.hitFlash > 0) e.hitFlash = Math.max(0, e.hitFlash - dt);
+      if (e.dropThroughTimer > 0) e.dropThroughTimer = Math.max(0, e.dropThroughTimer - dt);
+      if (e.jumpCooldown > 0) e.jumpCooldown = Math.max(0, e.jumpCooldown - dt);
+      if (e.guardTimer > 0) e.guardTimer = Math.max(0, e.guardTimer - dt);
+      if (e.evadeCooldown > 0) e.evadeCooldown = Math.max(0, e.evadeCooldown - dt);
+      if (e.evadeTimer > 0) e.evadeTimer = Math.max(0, e.evadeTimer - dt);
+
+      // Combat Knife Bleed DoT
+      if (e.aiState !== 'DEATH' && e.bleedTimer > 0) {
+        e.bleedTimer = Math.max(0, e.bleedTimer - dt);
+        e.bleedTickTimer -= dt;
+        if (e.bleedTickTimer <= 0) {
+          e.bleedTickTimer = 0.65;
+          const bleedDmg = 4;
+          e.hp = Math.max(0, e.hp - bleedDmg);
+          spawnParticles(w, e.x + e.w / 2, e.y + e.h * 0.4, '#e11d48', 4, 110);
+          addFloatingText(w, e.x + e.w / 2, e.y - 6, `-${bleedDmg} BLEED`, '#fb7185', 0.85);
+          if (e.hp <= 0) {
+            damageEnemy(e, p, w, 1, false, 0, -120, false, false);
+            continue;
+          }
+        }
+      }
+
+      if (e.aiState === 'DEATH') {
+        e.deathTimer -= dt;
+        e.vy += getConfig('gravityFalling') * dt;
+        e.x += e.vx * dt;
+        e.y += e.vy * dt;
+        for (const plat of w.platforms) {
+          if (!plat.oneWay && e.vy >= 0 && aabbOverlap(e.x, e.y, e.w, e.h, plat.x, plat.y, plat.width, plat.height)) {
+            e.y = plat.y - e.h;
+            e.vy = 0;
+          }
+        }
+        const spr = enemySpritesRef.current[e.kind];
+        if (spr && ENEMY_SPRITE_CONFIGS[e.kind]?.DEATH) {
+          e.anim = spr.getNextState({...e.anim, currentAction: 'DEATH'}, dt);
+        }
+        continue;
+      }
+
+      const ecx = e.x + e.w / 2;
+      const ecy = e.y + e.h / 2;
+      const dxToP = pcx - ecx;
+      const dyToP = pcy - ecy;
+      const distToP = Math.hypot(dxToP, dyToP);
+
+      if (e.isDrone) {
+        e.facingRight = dxToP >= 0;
+        const hoverTargetX = pcx + (e.facingRight ? -190 : 190);
+        const hoverTargetY = pcy - 95;
+        e.vx = clamp((hoverTargetX - ecx) * 2.8, -220, 220);
+        e.vy = clamp((hoverTargetY - ecy) * 2.8, -190, 190);
+        e.x = clamp(e.x + e.vx * dt, w.arenaLockMinX ?? 0, (w.arenaLockMaxX ?? w.levelDef.worldWidth) - e.w);
+        e.y = clamp(e.y + e.vy * dt, 90, 560);
+
+        if (e.aiState === 'TELEGRAPH') {
+          e.aiTimer -= dt;
+          e.aimLaserActive = true;
+          if (e.aiTimer > 0.1) e.aimAngle = Math.atan2(dyToP, dxToP);
+          if (e.aiTimer <= 0) {
+            e.aiState = 'COOLDOWN';
+            e.aiTimer = 1.35;
+            e.aimLaserActive = false;
+            gameAudio.playArcadeLaser();
+            w.projectiles.push({
+              id: `drone_p_${e.id}_${w.time}`,
+              fromPlayer: false,
+              kind: 'laser',
+              x: ecx,
+              y: ecy + 8,
+              prevX: ecx,
+              prevY: ecy + 8,
+              vx: Math.cos(e.aimAngle) * 430,
+              vy: Math.sin(e.aimAngle) * 430,
+              radius: 6,
+              damage: e.damage,
+              ttl: 2.4,
+              color: '#34d399',
+            });
+          }
+        } else {
+          e.aiTimer -= dt;
+          if (e.aiTimer <= 0 && distToP < 560) {
+            e.aiState = 'TELEGRAPH';
+            e.aiTimer = 0.42;
+            e.aimAngle = Math.atan2(dyToP, dxToP);
+          }
+        }
+        continue;
+      }
+
+      if (e.hurtTimer > 0) {
+        e.hurtTimer -= dt;
+        e.aimLaserActive = false;
+        if (e.hurtTimer <= 0) {
+          e.aiState = 'CHASE';
+          e.aiTimer = 0.25;
+        }
+      } else if (e.aiState === 'EVADE') {
+        e.facingRight = dxToP >= 0;
+        e.aimLaserActive = false;
+        if (Math.floor(w.time * 40) % 2 === 0 && e.isBoss) {
+          spawnParticles(w, ecx, e.y + e.h * 0.5, e.kind === 'don_kaal' ? '#ef4444' : '#fde047', 1, 70);
+        }
+        if (e.evadeTimer <= 0) {
+          e.aiState = e.isBoss || e.kind === 'roof_ninja' ? 'TELEGRAPH' : 'CHASE';
+          e.aiTimer = e.isBoss ? 0.28 : 0.34;
+          e.vx *= 0.4;
+        }
+      } else if (e.aiState === 'STUNNED') {
+        e.aiTimer -= dt;
+        e.vx *= 0.85;
+        e.aimLaserActive = false;
+        if (e.aiTimer <= 0) {
+          e.aiState = 'CHASE';
+          e.aiTimer = 0.4;
+        }
+      } else if (e.aiState === 'TELEGRAPH') {
+        e.aiTimer -= dt;
+        e.vx *= 0.82;
+
+        if (e.aiTimer > 0.12) {
+          e.facingRight = dxToP >= 0;
+          const originY = e.y + 36;
+          e.aimAngle = Math.atan2(pcy - originY, pcx - ecx);
+        }
+        if (
+          e.kind === 'neon_gunner' ||
+          e.kind === 'don_kaal' ||
+          (e.kind === 'viper_queen' && e.attackPattern % 3 !== 2)
+        ) {
+          e.aimLaserActive = true;
+        }
+
+        if (e.aiTimer <= 0) {
+          e.aiState = 'ATTACK';
+          e.aimLaserActive = false;
+          e.hasHitThisSwing = false;
+
+          if (e.kind === 'neon_gunner') {
+            e.aiTimer = 0.34;
+            e.attackKind = 'SHOOT';
+            gameAudio.playArcadeLaser();
+            const spd = assistOnRef.current ? 420 : 490;
+            const bx = ecx + (e.facingRight ? 44 : -44);
+            const by = e.y + 32;
+            w.projectiles.push({
+              id: `proj_${e.id}_${w.time}`,
+              fromPlayer: false,
+              kind: 'laser',
+              x: bx,
+              y: by,
+              prevX: bx,
+              prevY: by,
+              vx: Math.cos(e.aimAngle) * spd,
+              vy: Math.sin(e.aimAngle) * spd,
+              radius: 7,
+              damage: e.damage,
+              ttl: 2.5,
+              color: '#ef4444',
+            });
+          } else if (e.kind === 'roof_ninja') {
+            if (e.attackPattern % 2 === 0 && Math.abs(dyToP) < 95) {
+              e.aiTimer = 0.32;
+              e.attackKind = 'MELEE';
+              e.vx = (e.facingRight ? 1 : -1) * 490;
+              gameAudio.playSwordClash();
+            } else {
+              e.aiTimer = 0.32;
+              e.attackKind = 'SHOOT';
+              gameAudio.playKnifeSlash();
+              const a = Math.atan2(pcy - (e.y + 32), pcx - ecx);
+              w.projectiles.push({
+                id: `proj_${e.id}_${w.time}`,
+                fromPlayer: false,
+                kind: 'shuriken',
+                x: ecx,
+                y: e.y + 32,
+                prevX: ecx,
+                prevY: e.y + 32,
+                vx: Math.cos(a) * 460,
+                vy: Math.sin(a) * 460,
+                radius: 8,
+                damage: e.damage,
+                ttl: 2.2,
+                color: '#f43f5e',
+              });
+            }
+          } else if (e.kind === 'kala_cheetah') {
+            if (e.attackPattern % 2 === 0 && Math.abs(dyToP) < 85) {
+              e.aiTimer = 0.4;
+              e.attackKind = 'MELEE';
+              e.vx = (e.facingRight ? 1 : -1) * (e.phase2 ? 810 : 710);
+              gameAudio.playSwordClash();
+            } else {
+              e.aiTimer = 0.62;
+              e.attackKind = 'MELEE';
+              e.vx = clamp(dxToP * 1.45, -540, 540);
+              e.vy = clamp(dyToP * 1.6 - 460, -780, -340);
+              e.grounded = false;
+              gameAudio.playRetroJump();
+              const baseA = Math.atan2(pcy - (e.y + 38), pcx - ecx);
+              const offsets = e.phase2 ? [-0.22, 0, 0.22] : [-0.12, 0.12];
+              for (const offset of offsets) {
+                const a = baseA + offset;
+                w.projectiles.push({
+                  id: `kala_wave_${e.id}_${offset}_${w.time}`,
+                  fromPlayer: false,
+                  kind: 'shuriken',
+                  x: ecx,
+                  y: e.y + 38,
+                  prevX: ecx,
+                  prevY: e.y + 38,
+                  vx: Math.cos(a) * (e.phase2 ? 470 : 420),
+                  vy: Math.sin(a) * (e.phase2 ? 470 : 420),
+                  radius: 9,
+                  damage: 15,
+                  ttl: 2.0,
+                  color: '#ec4899',
+                });
+              }
+            }
+          } else if (e.kind === 'iron_rhino') {
+            if (e.attackPattern % 2 === 0 && Math.abs(dyToP) < 110) {
+              e.aiTimer = 0.95;
+              e.attackKind = 'CHARGE';
+              e.vx = (e.facingRight ? 1 : -1) * (e.phase2 ? 650 : 580);
+              gameAudio.playJumpLandingThud();
+            } else {
+              e.aiTimer = 0.55;
+              e.attackKind = 'SLAM';
+              if (dyToP < -60 && e.grounded) {
+                e.vy = -720;
+                e.vx = clamp(dxToP * 1.2, -320, 320);
+                e.grounded = false;
+              }
+              gameAudio.playChiptuneExplosion();
+              addTrauma(w, 0.42);
+              const swSpeed = e.phase2 ? 450 : 380;
+              for (const sdir of [-1, 1]) {
+                w.projectiles.push({
+                  id: `sw_${e.id}_${sdir}_${w.time}`,
+                  fromPlayer: false,
+                  kind: 'shockwave',
+                  x: ecx + sdir * 30,
+                  y: e.y + e.h - 14,
+                  prevX: ecx,
+                  prevY: e.y + e.h - 14,
+                  vx: sdir * swSpeed,
+                  vy: 0,
+                  radius: 14,
+                  damage: 20,
+                  ttl: 1.5,
+                  color: '#f59e0b',
+                });
+              }
+              if (e.phase2) {
+                // High arc debris shrapnel burst forcing aerial or dodge positioning
+                for (const vxArc of [-220, 220]) {
+                  w.projectiles.push({
+                    id: `rhino_arc_${e.id}_${vxArc}_${w.time}`,
+                    fromPlayer: false,
+                    kind: 'acid',
+                    x: ecx,
+                    y: e.y + 18,
+                    prevX: ecx,
+                    prevY: e.y + 18,
+                    vx: vxArc,
+                    vy: -420,
+                    radius: 10,
+                    damage: 16,
+                    ttl: 1.9,
+                    color: '#fb923c',
+                  });
+                }
+              }
+            }
+          } else if (e.kind === 'viper_queen') {
+            const pat = e.attackPattern % 3;
+            if (pat === 0) {
+              e.aiTimer = 0.4;
+              e.attackKind = 'ACID';
+              gameAudio.playArcadeLaser();
+              const bx = ecx + (e.facingRight ? 46 : -46);
+              const by = e.y + 30;
+              const baseA = Math.atan2(pcy - by - 45, pcx - bx);
+              const fan = e.phase2 ? [-0.28, -0.14, 0, 0.14, 0.28] : [-0.18, 0, 0.18];
+              fan.forEach((offset, idx) => {
+                const a = baseA + offset;
+                w.projectiles.push({
+                  id: `acid_${e.id}_${idx}_${w.time}`,
+                  fromPlayer: false,
+                  kind: 'acid',
+                  x: bx,
+                  y: by,
+                  prevX: bx,
+                  prevY: by,
+                  vx: Math.cos(a) * 450,
+                  vy: Math.sin(a) * 450,
+                  radius: 9,
+                  damage: 16,
+                  ttl: 2.2,
+                  color: '#34d399',
+                });
+              });
+            } else if (pat === 1) {
+              e.aiTimer = 0.4;
+              e.attackKind = 'WHIP';
+              gameAudio.playSwordClash();
+              const whipLen = e.phase2 ? 265 : 235;
+              const wx1 = ecx;
+              const wy1 = e.y + 42;
+              const wx2 = wx1 + Math.cos(e.aimAngle) * whipLen;
+              const wy2 = wy1 + Math.sin(e.aimAngle) * whipLen;
+              w.whipVisual = {x1: wx1, y1: wy1, x2: wx2, y2: wy2, ttl: 0.24};
+              const pHitY = p.crouching ? p.y + 42 : p.y + 6;
+              const pHitH = p.crouching ? p.h - 42 : p.h - 6;
+              if (segmentIntersectsRect(wx1, wy1, wx2, wy2, p.x, pHitY, p.w, pHitH)) {
+                hurtPlayer(p, w, e.damage, e.facingRight ? 1 : -1);
+              }
+            } else {
+              e.aiTimer = 0.42;
+              e.attackKind = 'SUMMON';
+              const drones = w.enemies.filter((o) => o.isDrone && o.aiState !== 'DEATH').length;
+              if (drones < 2) {
+                w.enemies.push(
+                  createEnemy({
+                    id: `drone_${w.time}_${Math.random()}`,
+                    kind: 'neon_gunner',
+                    x: clamp(ecx + (e.facingRight ? 80 : -80), w.arenaLockMinX ?? 2850, w.arenaLockMaxX ?? 3800),
+                    y: e.y - 70,
+                    isDrone: true,
+                  }),
+                );
+              }
+            }
+          } else if (e.kind === 'don_kaal') {
+            const pat = e.phase2 ? e.attackPattern % 5 : e.attackPattern % 4;
+            if (pat === 0) {
+              e.aiTimer = 0.45;
+              e.attackKind = 'MELEE';
+              e.vx = (e.facingRight ? 1 : -1) * (e.phase2 ? 640 : 510);
+              if (dyToP < -45 && e.grounded) {
+                e.vy = -680;
+                e.grounded = false;
+              }
+              gameAudio.playSwordClash();
+            } else if (pat === 1) {
+              e.aiTimer = 0.45;
+              e.attackKind = 'SHOOT';
+              gameAudio.playGunshotBlast();
+              const bx = ecx + (e.facingRight ? 52 : -52);
+              const by = e.y + 34;
+              const shots = e.phase2 ? 4 : 2;
+              for (let bIdx = 0; bIdx < shots; bIdx++) {
+                const spread = (bIdx - (shots - 1) / 2) * 0.085;
+                const a = e.aimAngle + spread;
+                const spd = e.phase2 ? 580 : 490;
+                w.projectiles.push({
+                  id: `kaal_gun_${bIdx}_${w.time}`,
+                  fromPlayer: false,
+                  kind: 'gold_bullet',
+                  x: bx,
+                  y: by,
+                  prevX: bx,
+                  prevY: by,
+                  vx: Math.cos(a) * spd,
+                  vy: Math.sin(a) * spd,
+                  radius: 7.5,
+                  damage: 20,
+                  ttl: 2.2,
+                  color: '#fbbf24',
+                });
+              }
+            } else if (pat === 2) {
+              e.aiTimer = 0.85;
+              e.attackKind = 'SLAM';
+              e.vy = -790;
+              e.grounded = false;
+              e.slamTargetX = pcx;
+              e.slamTargetY = pcy;
+              gameAudio.playRetroJump();
+            } else if (pat === 3) {
+              e.aiTimer = 0.35;
+              e.attackKind = 'MELEE';
+              e.guardTimer = 1.6;
+              e.vx = 0;
+              addFloatingText(w, ecx, e.y - 22, 'BALLISTIC GUARD!', '#fb923c', 1.15);
+            } else {
+              e.aiTimer = 0.45;
+              e.attackKind = 'SUMMON';
+              const reinforcements = w.enemies.filter((o) => o.spawnedFromWave && o.aiState !== 'DEATH').length;
+              if (reinforcements < 2) {
+                w.enemies.push(
+                  createEnemy({
+                    id: `kaal_guard_${w.time}`,
+                    kind: 'roof_ninja',
+                    x: clamp(pcx + (Math.random() > 0.5 ? 240 : -240), w.arenaLockMinX ?? 2760, w.arenaLockMaxX ?? 3860),
+                    y: 260,
+                    spawnedFromWave: true,
+                  }),
+                );
+              }
+            }
+          } else {
+            e.aiTimer = 0.34;
+            e.attackKind = 'MELEE';
+            e.vx = (e.facingRight ? 1 : -1) * 165;
+            gameAudio.playMeleePunch();
+          }
+          e.attackPattern += 1;
+        }
+      } else if (e.aiState === 'ATTACK') {
+        e.aiTimer -= dt;
+
+        if (e.kind === 'don_kaal' && e.slamTargetX !== undefined) {
+          e.x += (e.slamTargetX - ecx) * 3.8 * dt;
+          if (e.grounded && e.vy === 0 && e.aiTimer < 0.52) {
+            e.slamTargetX = undefined;
+            e.slamTargetY = undefined;
+            gameAudio.playChiptuneExplosion();
+            addTrauma(w, 0.52);
+            for (const sdir of [-1, 1]) {
+              w.projectiles.push({
+                id: `msw_${sdir}_${w.time}`,
+                fromPlayer: false,
+                kind: 'shockwave',
+                x: ecx + sdir * 24,
+                y: e.y + e.h - 16,
+                prevX: ecx,
+                prevY: e.y + e.h - 16,
+                vx: sdir * 430,
+                vy: 0,
+                radius: 16,
+                damage: 24,
+                ttl: 1.5,
+                color: '#ef4444',
+              });
+            }
+          }
+        }
+
+        if (!e.hasHitThisSwing) {
+          const swingReach = e.isBoss ? 72 : 52;
+          const sx = e.facingRight ? e.x + e.w * 0.4 : e.x + e.w * 0.6 - swingReach;
+          if (aabbOverlap(sx, e.y + 10, swingReach, e.h - 14, p.x, p.y, p.w, p.h)) {
+            e.hasHitThisSwing = true;
+            hurtPlayer(p, w, e.damage, e.facingRight ? 1 : -1);
+          }
+        }
+
+        if (e.kind === 'iron_rhino' && Math.abs(e.vx) > 300) {
+          const minArena = w.arenaLockMinX ?? 2774;
+          const maxArena = (w.arenaLockMaxX ?? 3720) - e.w;
+          if (e.x <= minArena + 6 || e.x >= maxArena - 6) {
+            e.aiState = 'STUNNED';
+            e.aiTimer = 2.2;
+            e.vx = 0;
+            addTrauma(w, 0.5);
+            gameAudio.playChiptuneExplosion();
+            addFloatingText(w, ecx, e.y - 24, 'WALL STUNNED!', '#fde047', 1.35);
+          }
+        }
+
+        if (e.aiTimer <= 0 && e.aiState === 'ATTACK') {
+          e.aiState = 'COOLDOWN';
+          e.aiTimer = e.isBoss ? (e.phase2 ? 0.45 : 0.65) : 0.62;
+          e.slamTargetX = undefined;
+          e.slamTargetY = undefined;
+        }
+      } else if (e.aiState === 'COOLDOWN') {
+        e.aiTimer -= dt;
+        e.vx *= 0.85;
+        if (e.aiTimer <= 0) {
+          e.aiState = 'CHASE';
+        }
+      } else {
+        const aggroRange = e.isBoss || e.spawnedFromWave ? 1300 : 580;
+        const speed =
+          e.kind === 'kala_cheetah'
+            ? (e.phase2 ? 315 : 275)
+            : e.kind === 'roof_ninja'
+              ? 240
+              : e.kind === 'don_kaal'
+                ? e.phase2
+                  ? 250
+                  : 205
+                : e.kind === 'viper_queen'
+                  ? 185
+                  : e.kind === 'iron_rhino'
+                    ? (e.phase2 ? 175 : 150)
+                    : e.kind === 'heavy_riot_enforcer'
+                      ? 120
+                      : 165;
+
+        if (distToP < aggroRange) {
+          e.aiState = 'CHASE';
+          e.facingRight = dxToP >= 0;
+          const preferredRange =
+            e.kind === 'neon_gunner'
+              ? 420
+              : e.kind === 'viper_queen'
+                ? 300
+                : e.kind === 'iron_rhino'
+                  ? 260
+                  : e.isBoss
+                    ? 210
+                    : 68;
+
+          const verticalDiff = Math.abs(dyToP);
+
+          if (e.kind === 'neon_gunner') {
+            if (Math.abs(dxToP) > preferredRange) {
+              pursueTargetOnPlatforms(e, p, w, speed, false);
+            } else if (Math.abs(dxToP) < 150 && verticalDiff < 80) {
+              const retreatDir = -Math.sign(dxToP || 1);
+              if (!e.grounded || hasFloorAhead(w, ecx + retreatDir * 24, e.y + e.h)) {
+                e.vx = retreatDir * speed * 0.85;
+              } else {
+                e.vx = 0;
+              }
+            } else {
+              e.vx = 0;
+              e.aiState = 'TELEGRAPH';
+              e.aiTimer = 0.44;
+              e.attackKind = 'SHOOT';
+              e.aimAngle = Math.atan2(pcy - (e.y + 32), pcx - (ecx + (e.facingRight ? 44 : -44)));
+            }
+          } else {
+            const sameVerticalTier = verticalDiff < 68;
+            const hybridRangedReady =
+              (e.kind === 'don_kaal' || e.kind === 'viper_queen') &&
+              e.jumpCooldown > 0.15 &&
+              verticalDiff < 185;
+            const canAttackFromHere =
+              e.isBoss
+                ? Math.abs(dxToP) <= preferredRange && (sameVerticalTier || hybridRangedReady)
+                : Math.abs(dxToP) <= preferredRange && (sameVerticalTier || (e.kind === 'roof_ninja' && e.jumpCooldown > 0.2));
+
+            if (!canAttackFromHere) {
+              pursueTargetOnPlatforms(e, p, w, speed, true);
+            } else {
+              e.vx = 0;
+              e.aiState = 'TELEGRAPH';
+              e.aiTimer = e.isBoss ? (e.phase2 ? 0.32 : 0.4) : 0.38;
+              if (e.kind === 'don_kaal') {
+                const nextPat = e.phase2 ? e.attackPattern % 5 : e.attackPattern % 4;
+                e.attackKind = nextPat === 1 ? 'SHOOT' : nextPat === 2 ? 'SLAM' : 'MELEE';
+              } else if (e.kind === 'viper_queen') {
+                const nextPat = e.attackPattern % 3;
+                e.attackKind = nextPat === 0 ? 'ACID' : nextPat === 1 ? 'WHIP' : 'SUMMON';
+              } else {
+                e.attackKind = 'MELEE';
+              }
+              e.aimAngle = Math.atan2(pcy - (e.y + 34), pcx - (ecx + (e.facingRight ? 44 : -44)));
+            }
+          }
+        } else {
+          e.aiState = 'PATROL';
+          if (e.vx === 0) e.vx = 80;
+          if (e.x <= e.patrolMinX) e.vx = 80;
+          if (e.x >= e.patrolMaxX) e.vx = -80;
+          if (e.grounded && !hasFloorAhead(w, ecx + Math.sign(e.vx) * 24, e.y + e.h)) {
+            e.vx = -e.vx;
+          }
+          e.facingRight = e.vx > 0;
+        }
+      }
+
+      e.vy = Math.min(960, e.vy + getConfig('gravityFalling') * dt);
+      e.x += e.vx * dt;
+      const eMinX = w.arenaLockMinX ?? 0;
+      const eMaxX = (w.arenaLockMaxX ?? w.levelDef.worldWidth) - e.w;
+      e.x = clamp(e.x, eMinX, eMaxX);
+
+      for (const plat of w.platforms) {
+        if (plat.oneWay) continue;
+        if (aabbOverlap(e.x, e.y, e.w, e.h, plat.x, plat.y, plat.width, plat.height)) {
+          if (e.vx > 0) e.x = plat.x - e.w;
+          else if (e.vx < 0) e.x = plat.x + plat.width;
+          e.vx = 0;
+        }
+      }
+
+      const prevEB = e.y + e.h;
+      e.y += e.vy * dt;
+      e.grounded = false;
+      e.standingOnOneWay = false;
+      for (const plat of w.platforms) {
+        if (plat.oneWay) {
+          if (
+            e.dropThroughTimer <= 0 &&
+            e.vy >= 0 &&
+            prevEB <= plat.y + 14 &&
+            aabbOverlap(e.x, e.y, e.w, e.h, plat.x, plat.y, plat.width, plat.height)
+          ) {
+            e.y = plat.y - e.h;
+            e.vy = 0;
+            e.grounded = true;
+            e.standingOnOneWay = true;
+          }
+        } else if (
+          aabbOverlap(e.x, e.y, e.w, e.h, plat.x, plat.y, plat.width, plat.height)
+        ) {
+          if (e.vy >= 0) {
+            e.y = plat.y - e.h;
+            e.vy = 0;
+            e.grounded = true;
+          } else {
+            e.y = plat.y + plat.height;
+            e.vy = 0;
+          }
+        }
+      }
+
+      // Void-fall guard: recover bosses back into arena; kill fallen henchmen so waves never soft-lock
+      if (e.y > w.levelDef.worldHeight + 60) {
+        if (e.isBoss) {
+          e.x = w.levelDef.boss.spawnX;
+          e.y = 320;
+          e.vx = 0;
+          e.vy = 0;
+        } else {
+          damageEnemy(e, p, w, e.hp + 999, true, 0, 0, false);
+          continue;
+        }
+      }
+
+      const spr = enemySpritesRef.current[e.kind];
+      if (spr) {
+        const cfgMap = ENEMY_SPRITE_CONFIGS[e.kind];
+        let act = 'IDLE';
+        if (e.hurtTimer > 0 && cfgMap.HURT) act = 'HURT';
+        else if (
+          e.aiState === 'TELEGRAPH' &&
+          (e.attackKind === 'SHOOT' || e.attackKind === 'ACID') &&
+          cfgMap.SHOOT
+        ) {
+          act = 'SHOOT';
+        } else if (e.aiState === 'TELEGRAPH' && e.kind === 'heavy_riot_enforcer' && cfgMap.ATTACK) {
+          act = 'ATTACK';
+        } else if (e.aiState === 'ATTACK') {
+          if (
+            (e.attackKind === 'SHOOT' || e.attackKind === 'ACID') &&
+            cfgMap.SHOOT
+          ) {
+            act = 'SHOOT';
+          } else if (cfgMap.SWORD_ATTACK) act = 'SWORD_ATTACK';
+          else if (cfgMap.ATTACK) act = 'ATTACK';
+          else if (cfgMap.SHOOT) act = 'SHOOT';
+        } else if (e.kind === 'don_kaal' && e.guardTimer > 0 && cfgMap.GUARD) {
+          act = 'GUARD';
+        } else if (e.aiState === 'EVADE' && cfgMap.JUMP) {
+          act = 'JUMP';
+        } else if (!e.grounded && cfgMap.JUMP) act = 'JUMP';
+        else if (Math.abs(e.vx) > 15) {
+          act = Math.abs(e.vx) > 200 && cfgMap.RUN ? 'RUN' : cfgMap.WALK ? 'WALK' : cfgMap.RUN ? 'RUN' : 'IDLE';
+        }
+        if (e.anim.currentAction !== act) {
+          const actCfg = spr.getConfigForAction(act);
+          e.anim = {currentAction: act, currentFrame: actCfg?.startFrame ?? 0, timer: 0};
+        } else if (e.aiState === 'TELEGRAPH' && act === 'SHOOT') {
+          e.anim = {currentAction: 'SHOOT', currentFrame: e.kind === 'neon_gunner' ? 4 : 2, timer: 0};
+        } else if (e.aiState === 'TELEGRAPH' && e.kind === 'heavy_riot_enforcer' && act === 'ATTACK') {
+          e.anim = {currentAction: 'ATTACK', currentFrame: 2, timer: 0};
+        } else {
+          e.anim = spr.getNextState(e.anim, dt);
+        }
+      }
+    }
+
+    w.enemies = w.enemies.filter((e) => !(e.aiState === 'DEATH' && e.deathTimer <= 0));
+
+    // --- UPDATE PROJECTILES ---
+    w.projectiles = w.projectiles.filter((proj) => {
+      proj.ttl -= dt;
+      proj.prevX = proj.x;
+      proj.prevY = proj.y;
+      proj.x += proj.vx * dt;
+      proj.y += proj.vy * dt;
+      if (proj.kind === 'acid') proj.vy += 380 * dt;
+      if (proj.ttl <= 0) return false;
+
+      if (proj.kind !== 'shockwave') {
+        for (const plat of w.platforms) {
+          if (!plat.oneWay && aabbOverlap(proj.x - 3, proj.y - 3, 6, 6, plat.x, plat.y, plat.width, plat.height)) {
+            spawnParticles(w, proj.x, proj.y, proj.color, 4, 120);
+            return false;
+          }
+        }
+      }
+
+      const pHitY = p.crouching ? p.y + 42 : p.y + 8;
+      const pHitH = p.crouching ? p.h - 42 : p.h - 8;
+
+      if (!proj.fromPlayer) {
+        if (
+          aabbOverlap(
+            proj.x - proj.radius,
+            proj.y - proj.radius,
+            proj.radius * 2,
+            proj.radius * 2,
+            p.x,
+            pHitY,
+            p.w,
+            pHitH,
+          )
+        ) {
+          hurtPlayer(p, w, proj.damage, proj.vx >= 0 ? 1 : -1);
+          return false;
+        }
+      } else {
+        for (const c of w.crates) {
+          if (!c.broken && aabbOverlap(proj.x - proj.radius, proj.y - proj.radius, proj.radius * 2, proj.radius * 2, c.x, c.y, c.w, c.h)) {
+            c.hp -= 1;
+            c.hitFlash = 0.12;
+            spawnParticles(w, proj.x, proj.y, '#d97706', 6, 160);
+            if (c.hp <= 0) {
+              c.broken = true;
+              gameAudio.playChiptuneExplosion();
+              spawnDrop(w, c.drop, c.x + c.w / 2, c.y + 10, `drop_${c.id}`);
+            }
+            if (!proj.piercing) return false;
+          }
+        }
+
+        for (const e of w.enemies) {
+          if (e.aiState === 'DEATH' || proj.hitIds?.has(e.id)) continue;
+
+          // Active NPC & Boss Projectile Dodge Reaction when player bullets approach
+          const approachDx = e.x + e.w / 2 - proj.x;
+          const approachDy = Math.abs(e.y + e.h / 2 - proj.y);
+          if (
+            !proj.armorBreak &&
+            Math.sign(proj.vx) === Math.sign(approachDx) &&
+            Math.abs(approachDx) > 36 &&
+            Math.abs(approachDx) < 165 &&
+            approachDy < e.h * 0.65
+          ) {
+            tryEnemyEvade(e, w, Math.sign(proj.vx) || 1, false);
+          }
+
+          if (e.aiState === 'EVADE' && e.evadeTimer > 0.08 && !proj.piercing) {
+            continue;
+          }
+
+          if (
+            aabbOverlap(
+              proj.x - proj.radius,
+              proj.y - proj.radius,
+              proj.radius * 2,
+              proj.radius * 2,
+              e.x,
+              e.y,
+              e.w,
+              e.h,
+            )
+          ) {
+            proj.hitIds?.add(e.id);
+            const dir = Math.sign(proj.vx) || 1;
+            const isFront = (dir > 0) !== e.facingRight;
+            damageEnemy(
+              e,
+              p,
+              w,
+              proj.damage,
+              Boolean(proj.armorBreak),
+              dir * 130,
+              -80,
+              isFront,
+            );
+            if (!proj.piercing) return false;
+          }
+        }
+      }
+      return true;
+    });
+
+    // --- UPDATE SLASH ARCS, PARTICLES, AFTERIMAGES, FLOATING TEXT ---
+    w.slashArcs = w.slashArcs.filter((arc) => {
+      arc.ttl -= dt;
+      arc.x = p.x + p.w / 2;
+      arc.y = p.y + 44;
+      return arc.ttl > 0;
+    });
+
+    w.particles = w.particles.filter((pt) => {
+      pt.ttl -= dt;
+      pt.x += pt.vx * dt;
+      pt.y += pt.vy * dt;
+      if (pt.gravity) pt.vy += pt.gravity * dt;
+      if (pt.rot !== undefined && pt.vRot !== undefined) pt.rot += pt.vRot * dt;
+      pt.alpha = clamp(pt.ttl / pt.maxTtl, 0, 1);
+      return pt.ttl > 0;
+    });
+    w.afterimages = w.afterimages.filter((a) => {
+      a.alpha -= dt * 2.5;
+      return a.alpha > 0;
+    });
+    w.floatingTexts = w.floatingTexts.filter((ft) => {
+      ft.ttl -= dt;
+      ft.y += ft.vy * dt;
+      return ft.ttl > 0;
+    });
+
+    // --- FULL-SCREEN CENTERED PLAYER TRACKING CAMERA ---
+    const vp = viewportRef.current;
+    w.camLookAheadX = 0;
+    const maxWorldCam = Math.max(0, w.levelDef.worldWidth - vp.viewW);
+    let targetCamX = p.x + p.w / 2 - vp.viewW * 0.5;
+    if (w.arenaLockMinX !== null && w.arenaLockMaxX !== null) {
+      const span = w.arenaLockMaxX - w.arenaLockMinX;
+      if (span <= vp.viewW) {
+        targetCamX = clamp((w.arenaLockMinX + w.arenaLockMaxX - vp.viewW) * 0.5, 0, maxWorldCam);
+      } else {
+        targetCamX = clamp(targetCamX, w.arenaLockMinX, w.arenaLockMaxX - vp.viewW);
+      }
+    } else {
+      targetCamX = clamp(targetCamX, 0, maxWorldCam);
+    }
+    w.camX = approach(w.camX, targetCamX, 11.5, dt);
+    const targetCamY = clamp(p.y + p.h * 0.5 - vp.viewH * 0.58, 0, Math.max(0, 720 - vp.viewH));
+    vp.camY = approach(vp.camY, targetCamY, 10, dt);
+
+    const activeBoss = w.activeBossId
+      ? w.enemies.find((e) => e.id === w.activeBossId)
+      : null;
+
+    const gSpec = GUN_SPECS[p.equippedGun];
+    publishHud({
+      hp: p.hp,
+      maxHp: p.maxHp,
+      gunName: gSpec.name,
+      gunShort: gSpec.shortName,
+      gunId: p.equippedGun,
+      ammo: p.ammo[p.equippedGun],
+      maxAmmo: gSpec.maxAmmo,
+      swordTier: p.swordTier,
+      hasKnife: p.hasKnife,
+      activeMelee: p.activeMelee,
+      unlockedGunsCount: p.unlockedGuns.length,
+      dodgeCounterActive: p.dodgeCounterTimer > 0,
+      combo: w.comboCount,
+      maxCombo: w.maxCombo,
+      bossName: activeBoss && activeBoss.hp > 0 ? activeBoss.name : null,
+      bossTitle:
+        activeBoss && activeBoss.hp > 0
+          ? activeBoss.kind === 'don_kaal' && activeBoss.phase2
+            ? 'SYNDICATE EMPEROR · PHASE II'
+            : w.levelDef.boss.bossTitle
+          : null,
+      bossHp: activeBoss ? activeBoss.hp : 0,
+      bossMaxHp: activeBoss ? activeBoss.maxHp : 1,
+      runTimeSec: w.runTimeSec,
+      stageBanner: stageBannerTimerRef.current > 0 ? w.levelDef.name : null,
+      cutsceneCaption: null,
+    });
+  };
+
+  // Helper to locate nearest floor Y beneath a character for subtle ground contact shadows
+  const getGroundShadowY = (w: WorldRuntime, cx: number, bottomY: number): number | null => {
+    let bestY: number | null = null;
+    for (const plat of w.platforms) {
+      if (plat.isWall) continue;
+      if (cx >= plat.x && cx <= plat.x + plat.width && plat.y >= bottomY - 10) {
+        if (bestY === null || plat.y < bestY) bestY = plat.y;
+      }
+    }
+    return bestY;
+  };
+
+  // --- RENDER FRAME ---
+  const draw = (ctx: CanvasRenderingContext2D) => {
+    const vp = viewportRef.current;
+    const viewW = vp.viewW;
+    const viewH = vp.viewH;
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const targetW = Math.max(1, Math.floor(vp.cssW * dpr));
+    const targetH = Math.max(1, Math.floor(vp.cssH * dpr));
+    if (ctx.canvas.width !== targetW || ctx.canvas.height !== targetH) {
+      ctx.canvas.width = targetW;
+      ctx.canvas.height = targetH;
+    }
+    ctx.setTransform(targetW / viewW, 0, 0, targetH / viewH, 0, 0);
+    ctx.clearRect(0, 0, viewW, viewH);
+
+    const w = worldRef.current;
+    const p = playerRef.current;
+    if (!w || !p) return;
+
+    // --- WORDLESS CONTINUOUS OPENING CINEMA (Peaceful Dusk -> Rani Abducted -> Sabre Resolve) ---
+    if (storyStepRef.current > 0) {
+      const st = storyTimerRef.current;
+      const raniSpr = raniSpriteRef.current!;
+      const sheruSpr = sheruSpriteRef.current!;
+      const kaalSpr = enemySpritesRef.current.don_kaal;
+      const cxMid = viewW * 0.5;
+      const floorY = Math.round(viewH * 0.78);
+
+      if (st < 2.5) {
+        drawPeacefulStartBackdrop(ctx, viewW, viewH, w.time, assets.bg_neon_market);
+        ctx.fillStyle = '#29150e';
+        ctx.fillRect(0, floorY, viewW, viewH - floorY);
+        ctx.fillStyle = '#f59e0b';
+        ctx.fillRect(0, floorY, viewW, 5);
+        const shift = Math.min(72, st * 30);
+        const sFrm = Math.floor(w.time * 7) % 16;
+        const rFrm = Math.floor(w.time * 6) % 16;
+        drawGroundShadow(ctx, cxMid - 64 + shift, floorY + 2, 54, 0.36);
+        drawGroundShadow(ctx, cxMid + 64 + shift, floorY + 2, 46, 0.34);
+        sheruSpr.draw(ctx, {currentAction: st > 1.9 ? 'IDLE' : 'WALK', currentFrame: sFrm, timer: 0}, cxMid - 120 + shift, floorY - 108, 114, 114, assets);
+        ctx.save();
+        ctx.translate(cxMid + 114 + shift, floorY - 104);
+        ctx.scale(-1, 1);
+        raniSpr.draw(ctx, {currentAction: st > 1.9 ? 'IDLE' : 'WALK', currentFrame: rFrm, timer: 0}, 0, 0, 108, 108, assets);
+        ctx.restore();
+      } else if (st < 5.3) {
+        const subT = st - 2.5;
+        drawCoverBackground(ctx, assets.bg_neon_market, viewW, viewH, 160 + subT * 20, 0.25);
+        drawCityMidgroundParallax(ctx, LEVELS[0], 180, viewW, viewH, w.time);
+        ctx.fillStyle = '#0f172a';
+        ctx.fillRect(0, floorY, viewW, viewH - floorY);
+        ctx.fillStyle = '#ef4444';
+        ctx.fillRect(0, floorY, viewW, 5);
+        if (subT < 0.35) {
+          ctx.fillStyle = `rgba(239, 68, 68, ${0.46 * (1 - subT / 0.35)})`;
+          ctx.fillRect(0, 0, viewW, viewH);
+        }
+        const sKnockX = cxMid - Math.min(145, 70 + subT * 45);
+        drawGroundShadow(ctx, sKnockX + 54, floorY + 2, 54, 0.4);
+        sheruSpr.draw(ctx, {currentAction: 'HURT', currentFrame: 2, timer: 0}, sKnockX, floorY - 106, 114, 114, assets);
+
+        const kaalY = subT < 0.42 ? floorY - 340 + (subT / 0.42) * 195 : floorY - 145;
+        drawGroundShadow(ctx, cxMid + 4, floorY + 2, 76, 0.48);
+        if (kaalSpr) {
+          ctx.save();
+          ctx.translate(cxMid + 72, kaalY);
+          ctx.scale(-1, 1);
+          kaalSpr.draw(ctx, {currentAction: subT > 0.5 && subT < 1.9 ? 'ATTACK' : 'IDLE', currentFrame: Math.floor(w.time * 8) % 16, timer: 0}, 0, 0, 148, 148, assets);
+          ctx.restore();
+        }
+        const rx = cxMid + Math.min(120, 86 + subT * 10);
+        const ry = floorY - 108 - (subT > 1.3 ? Math.min(95, (subT - 1.3) * 65) : 0);
+        ctx.save();
+        ctx.translate(rx + 108, ry);
+        ctx.scale(-1, 1);
+        raniSpr.draw(ctx, {currentAction: 'JUMP', currentFrame: 4, timer: 0}, 0, 0, 108, 108, assets);
+        ctx.restore();
+        ctx.strokeStyle = Math.floor(w.time * 14) % 2 === 0 ? '#ef4444' : '#facc15';
+        ctx.lineWidth = 3;
+        ctx.strokeRect(rx - 10, ry - 12, 128, 126);
+        for (let bar = 16; bar < 118; bar += 24) {
+          ctx.beginPath();
+          ctx.moveTo(rx - 10 + bar, ry - 12);
+          ctx.lineTo(rx - 10 + bar, ry + 114);
+          ctx.stroke();
+        }
+      } else {
+        const subT = st - 5.3;
+        drawCoverBackground(ctx, assets.bg_neon_market, viewW, viewH, 280, 0.25);
+        drawCityMidgroundParallax(ctx, LEVELS[0], 340, viewW, viewH, w.time);
+        ctx.fillStyle = '#0f172a';
+        ctx.fillRect(0, floorY, viewW, viewH - floorY);
+        ctx.fillStyle = '#f59e0b';
+        ctx.fillRect(0, floorY, viewW, 5);
+        const cx = cxMid - 66;
+        const auraR = 95 + Math.sin(w.time * 10) * 12;
+        const g = ctx.createRadialGradient(cx + 66, floorY - 70, 12, cx + 66, floorY - 70, auraR);
+        g.addColorStop(0, 'rgba(251, 191, 36, 0.48)');
+        g.addColorStop(1, 'rgba(251, 191, 36, 0)');
+        ctx.fillStyle = g;
+        ctx.beginPath();
+        ctx.arc(cx + 66, floorY - 70, auraR, 0, Math.PI * 2);
+        ctx.fill();
+        drawGroundShadow(ctx, cx + 66, floorY + 2, 66, 0.44);
+        const heroAct = subT < 1.2 ? 'SWORD_ATTACK' : 'IDLE';
+        const heroFrame = subT < 1.2 ? Math.floor((subT / 1.2) * 12) % 16 : Math.floor(w.time * 6) % 16;
+        sheruSpr.draw(ctx, {currentAction: heroAct, currentFrame: heroFrame, timer: 0}, cx, floorY - 126, 132, 132, assets);
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(cx + 76, floorY - 104, 16, 2.5);
+        ctx.fillRect(cx + 83, floorY - 111, 2.5, 16);
+      }
+      drawMemoryCinemaVignette(ctx, viewW, viewH, w.time, st / 7.5);
+      return;
+    }
+
+    // --- WORDLESS SHERU & RANI MEMORY FLASHBACK CINEMA (Between Boss Defeats) ---
+    if (w.memoryTimer > 0) {
+      const progress = clamp(1 - w.memoryTimer / Math.max(0.1, w.memoryTotal), 0, 1);
+      const memBg =
+        w.memoryZoneId % 2 === 1 ? assets.bg_neon_market : assets.bg_subway_docks;
+      drawPeacefulStartBackdrop(ctx, viewW, viewH, w.time, memBg);
+      const floorY = Math.round(viewH * 0.78);
+      ctx.fillStyle = '#24120c';
+      ctx.fillRect(0, floorY, viewW, viewH - floorY);
+      ctx.fillStyle = '#fbbf24';
+      ctx.fillRect(0, floorY, viewW, 4);
+
+      const cxMid = viewW * 0.5;
+      const sway = Math.sin(w.time * 1.4) * 28 + progress * 44;
+      const sx = cxMid - 95 + sway;
+      const rx = cxMid + 12 + sway;
+      drawGroundShadow(ctx, sx + 55, floorY + 2, 52, 0.34);
+      drawGroundShadow(ctx, rx + 50, floorY + 2, 46, 0.32);
+
+      sheruSpriteRef.current!.draw(ctx, p.anim, sx, floorY - 108, 114, 114, assets);
+      ctx.save();
+      ctx.translate(rx + 104, floorY - 104);
+      ctx.scale(-1, 1);
+      raniSpriteRef.current!.draw(ctx, w.raniPos.anim, 0, 0, 108, 108, assets);
+      ctx.restore();
+
+      drawMemoryCinemaVignette(ctx, viewW, viewH, w.time, progress);
+      return;
+    }
+
+    // --- PEACEFUL ANIMATED GOLDEN-HOUR START BACKDROP (Full Screen Adaptive) ---
+    if (gameStateRef.current.status === 'START') {
+      drawPeacefulStartBackdrop(ctx, viewW, viewH, w.time, assets.bg_neon_market);
+      const groundY = Math.round(viewH * 0.82);
+      ctx.fillStyle = '#29150e';
+      ctx.fillRect(0, groundY, viewW, viewH - groundY);
+      ctx.fillStyle = '#fbbf24';
+      ctx.fillRect(0, groundY, viewW, 5);
+
+      const sAnchorX = Math.max(16, viewW * 0.12);
+      const rAnchorX = Math.min(viewW - 126, viewW * 0.88 - 110);
+      drawGroundShadow(ctx, sAnchorX + 58, groundY + 2, 58, 0.36);
+      sheruSpriteRef.current!.draw(ctx, p.anim, sAnchorX, groundY - 112, 116, 116, assets);
+
+      drawGroundShadow(ctx, rAnchorX + 55, groundY + 2, 52, 0.34);
+      ctx.save();
+      ctx.translate(rAnchorX + 110, groundY - 108);
+      ctx.scale(-1, 1);
+      raniSpriteRef.current!.draw(ctx, w.raniPos.anim, 0, 0, 110, 110, assets);
+      ctx.restore();
+      return;
+    }
+
+    const shakeMag = reduceMotionRef.current ? 0 : w.trauma * w.trauma * 12;
+    const shakeX = shakeMag > 0.05 ? shakeMag * Math.sin(w.shakeClock * 51) : 0;
+    const shakeY = shakeMag > 0.05 ? shakeMag * Math.sin(w.shakeClock * 69) * 0.72 : 0;
+
+    // Aspect-preserving full-bleed zone sky cover fill (zero black bars or stretch!)
+    const bgAsset = assets[w.levelDef.bgKey];
+    if (w.levelDef.bgKey === 'bg_metro_construction') {
+      drawCoverBackground(ctx, bgAsset, viewW, viewH, w.camX, 0.16, 0.24, 0.96);
+    } else {
+      drawCoverBackground(ctx, bgAsset, viewW, viewH, w.camX, 0.18);
+    }
+
+    drawCityMidgroundParallax(ctx, w.levelDef, w.camX, viewW, viewH, w.time);
+
+    ctx.save();
+    ctx.translate(shakeX, shakeY - vp.camY);
+    const camX = w.camX;
+
+    drawStagePropsOverlayStack(ctx, w.levelDef, camX, viewW, w.time);
+
+    for (const plat of w.platforms) {
+      if (plat.x + plat.width < camX - 80 || plat.x > camX + viewW + 80) continue;
+      drawPlatform(ctx, plat, plat.x - camX, plat.y, w.levelDef.accentHex, w.time);
+    }
+
+    for (const haz of w.levelDef.hazards) {
+      drawHazard(ctx, haz, camX, w.time, viewW);
+    }
+
+    if (w.arenaLockMinX !== null && w.arenaLockMaxX !== null) {
+      drawArenaBarrier(ctx, w.arenaLockMinX - camX, 720, w.levelDef.accentHex, w.time, 'left');
+      drawArenaBarrier(ctx, w.arenaLockMaxX - camX, 720, w.levelDef.accentHex, w.time, 'right');
+    }
+
+    // Final Zone Rani & Steel Laser Security Cage
+    if (w.levelDef.id === totalLevels || w.levelDef.raniCage) {
+      const rx = w.raniPos.x - camX;
+      const ry = w.raniPos.y;
+      if (rx > -160 && rx < viewW + 160) {
+        drawGroundShadow(ctx, rx + 55, 610, 52, 0.38);
+        ctx.save();
+        if (!w.raniPos.facingRight) {
+          ctx.translate(rx + 55, ry);
+          ctx.scale(-1, 1);
+          raniSpriteRef.current!.draw(ctx, w.raniPos.anim, -55, 0, 110, 110, assets);
+        } else {
+          raniSpriteRef.current!.draw(ctx, w.raniPos.anim, rx, ry, 110, 110, assets);
+        }
+        ctx.restore();
+
+        if (!w.raniPos.cageBroken) {
+          ctx.save();
+          ctx.strokeStyle = '#64748b';
+          ctx.lineWidth = 4;
+          ctx.strokeRect(rx - 14, ry - 18, 134, 134);
+          for (let bar = 18; bar < 120; bar += 24) {
+            ctx.strokeStyle = '#94a3b8';
+            ctx.lineWidth = 3;
+            ctx.beginPath();
+            ctx.moveTo(rx - 14 + bar, ry - 18);
+            ctx.lineTo(rx - 14 + bar, ry + 116);
+            ctx.stroke();
+          }
+          ctx.restore();
+        }
+      }
+    }
+
+    // Crates
+    for (const c of w.crates) {
+      if (c.broken) continue;
+      const cx = c.x - camX;
+      if (cx < -100 || cx > viewW + 100) continue;
+      drawGroundShadow(ctx, cx + c.w / 2, c.y + c.h, c.w * 0.9, 0.4);
+      ctx.save();
+      drawAsset(ctx, assets.wooden_crate, cx, c.y, c.w, c.h, (cCtx) => {
+        cCtx.fillStyle = '#92400e';
+        cCtx.fillRect(cx, c.y, c.w, c.h);
+        cCtx.strokeStyle = '#fbbf24';
+        cCtx.strokeRect(cx, c.y, c.w, c.h);
+      });
+      if (c.hitFlash > 0 && !reduceMotionRef.current) {
+        ctx.globalAlpha = 0.55;
+        ctx.fillStyle = '#fef3c7';
+        ctx.fillRect(cx, c.y, c.w, c.h);
+      }
+      ctx.restore();
+    }
+
+    // Pickups (Combat Knife, Ammo Box, Weapon Crate, Energy Tonic, Vitality Medkit)
+    for (const item of w.pickups) {
+      if (item.collected) continue;
+      const ix = item.x - camX;
+      if (ix < -100 || ix > viewW + 100) continue;
+      const bob = item.vy === 0 ? Math.sin(w.time * 4.5 + item.bobOffset) * 4 : 0;
+      const gy = getGroundShadowY(w, item.x + item.w / 2, item.y + item.h);
+      if (gy !== null) {
+        const dist = Math.max(0, gy - (item.y + item.h));
+        drawGroundShadow(ctx, ix + item.w / 2, gy, item.w * 0.85, clamp(0.35 - dist * 0.002, 0.1, 0.35));
+      }
+
+      if (item.kind === 'knife') {
+        drawCombatKnifePickup(ctx, ix, item.y + bob, item.w, item.h, w.time);
+        ctx.save();
+        ctx.fillStyle = '#fda4af';
+        ctx.font = 'bold 10px "Chakra Petch", sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText('KNIFE', ix + item.w / 2, item.y + bob - 7);
+        ctx.restore();
+      } else if (item.kind === 'vitality') {
+        drawVitalityMedkit(ctx, ix, item.y + bob, item.w, item.h, w.time);
+        ctx.save();
+        ctx.fillStyle = '#34d399';
+        ctx.font = 'bold 10px "Chakra Petch", sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText('MAX HP+', ix + item.w / 2, item.y + bob - 5);
+        ctx.restore();
+      } else if (item.kind === 'weapon') {
+        const nextGunUnlock = !p.unlockedGuns.includes('syndicate_smg')
+          ? 'syndicate_smg'
+          : !p.unlockedGuns.includes('heavy_shotgun')
+            ? 'heavy_shotgun'
+            : p.swordTier < 2
+              ? 'katana'
+              : !p.unlockedGuns.includes('marksman_rifle')
+                ? 'marksman_rifle'
+                : 'syndicate_smg';
+
+        let badgeLabel = 'SMG';
+        let badgeColor = '#38bdf8';
+        if (nextGunUnlock === 'syndicate_smg') {
+          drawAsset(ctx, assets.weapon_pickup, ix, item.y + bob, item.w, item.h, (cCtx) => {
+            drawFirearmPickup(cCtx, 'syndicate_smg', ix, item.y + bob, item.w, item.h, w.time);
+          });
+        } else if (nextGunUnlock === 'heavy_shotgun') {
+          badgeLabel = 'SHOTGUN';
+          badgeColor = '#f97316';
+          drawFirearmPickup(ctx, 'heavy_shotgun', ix, item.y + bob, item.w, item.h, w.time);
+        } else if (nextGunUnlock === 'marksman_rifle') {
+          badgeLabel = 'AP RIFLE';
+          badgeColor = '#34d399';
+          drawFirearmPickup(ctx, 'marksman_rifle', ix, item.y + bob, item.w, item.h, w.time);
+        } else {
+          badgeLabel = 'KATANA';
+          badgeColor = '#7dd3fc';
+          drawKatanaPickup(ctx, ix, item.y + bob, item.w, item.h, w.time);
+        }
+        ctx.save();
+        ctx.fillStyle = badgeColor;
+        ctx.font = 'bold 10px "Chakra Petch", sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText(badgeLabel, ix + item.w / 2, item.y + bob - 6);
+        ctx.restore();
+      } else {
+        const imgKey = item.kind === 'ammo' ? 'ammo_box' : 'chai_shake';
+        drawAsset(ctx, assets[imgKey], ix, item.y + bob, item.w, item.h, (cCtx) => {
+          cCtx.fillStyle = item.kind === 'chai' ? '#34d399' : '#fbbf24';
+          cCtx.fillRect(ix, item.y + bob, item.w, item.h);
+        });
+      }
+    }
+
+    // Dodge Roll Afterimages
+    for (const a of w.afterimages) {
+      const ax = a.x - camX - (a.w - p.w) / 2;
+      const ay = a.y - (a.h - p.h);
+      ctx.save();
+      ctx.globalAlpha = a.alpha * 0.55;
+      const st: SpriteAnimationState = {
+        currentAction: a.action,
+        currentFrame: a.frame,
+        timer: 0,
+      };
+      if (!a.facingRight) {
+        ctx.translate(ax + a.w / 2, ay);
+        ctx.scale(-1, 1);
+        sheruSpriteRef.current!.draw(ctx, st, -a.w / 2, 0, a.w, a.h, assets);
+      } else {
+        sheruSpriteRef.current!.draw(ctx, st, ax, ay, a.w, a.h, assets);
+      }
+      ctx.restore();
+    }
+
+    // Enemies & Bosses
+    for (const e of w.enemies) {
+      const ex = e.x - camX;
+      if (ex < -220 || ex > viewW + 220) continue;
+      const drawX = ex - (e.drawSize - e.w) / 2;
+      const drawY = e.y - (e.drawSize - e.h);
+      const telegraph = e.aiState === 'TELEGRAPH';
+
+      const egy = getGroundShadowY(w, e.x + e.w / 2, e.y + e.h);
+      if (egy !== null) {
+        const hDist = Math.max(0, egy - (e.y + e.h));
+        drawGroundShadow(ctx, ex + e.w / 2, egy, e.w * 1.05, clamp(0.42 - hDist * 0.002, 0.12, 0.42));
+      }
+
+      if (e.kind === 'don_kaal' && e.slamTargetX !== undefined) {
+        ctx.save();
+        ctx.strokeStyle = '#ef4444';
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.ellipse(e.slamTargetX - camX, clamp((e.slamTargetY ?? 560) + 46, 360, 608), 54, 14, 0, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      // Red Laser Sight Telegraph for Accurate Ranged Fighters
+      if (e.aimLaserActive && e.aiState === 'TELEGRAPH') {
+        ctx.save();
+        const barrelOffset = e.isDrone
+          ? 14
+          : e.kind === 'don_kaal'
+            ? 52
+            : 44;
+        const lx = ex + e.w / 2 + (e.facingRight ? barrelOffset : -barrelOffset);
+        const ly = e.y + (e.isDrone ? 20 : e.kind === 'don_kaal' ? 34 : 32);
+        ctx.strokeStyle = 'rgba(239, 68, 68, 0.75)';
+        ctx.lineWidth = 2;
+        ctx.setLineDash([7, 5]);
+        ctx.beginPath();
+        ctx.moveTo(lx, ly);
+        ctx.lineTo(lx + Math.cos(e.aimAngle) * 520, ly + Math.sin(e.aimAngle) * 520);
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      if (e.isBoss && e.aiState !== 'DEATH' && (e.kind === 'don_kaal' && e.phase2 ? true : Boolean(e.auraHex))) {
+        ctx.save();
+        const auraColor = e.kind === 'don_kaal' ? '#ef4444' : (e.auraHex ?? '#f59e0b');
+        const auraR = (e.kind === 'don_kaal' ? 68 : 56) + Math.sin(w.time * 10) * 7;
+        const grad = ctx.createRadialGradient(ex + e.w / 2, e.y + e.h * 0.5, 10, ex + e.w / 2, e.y + e.h * 0.5, auraR);
+        grad.addColorStop(0, `${auraColor}44`);
+        grad.addColorStop(1, `${auraColor}00`);
+        ctx.fillStyle = grad;
+        ctx.beginPath();
+        ctx.arc(ex + e.w / 2, e.y + e.h * 0.5, auraR, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      }
+
+      ctx.save();
+      if (e.aiState === 'EVADE') {
+        ctx.globalAlpha = 0.72;
+      }
+
+      // Expressive telegraph squash / hurt tilt / death fade (keep dedicated DEATH sheets upright!)
+      if (!e.isDrone) {
+        const hasDeathSheet = Boolean(ENEMY_SPRITE_CONFIGS[e.kind]?.DEATH);
+        const pivotX = ex + e.w / 2;
+        const pivotY = e.y + e.h;
+        ctx.translate(pivotX, pivotY);
+        if (e.aiState === 'DEATH') {
+          if (!hasDeathSheet) {
+            ctx.rotate((1 - clamp(e.deathTimer / 0.65, 0, 1)) * (e.facingRight ? -1.4 : 1.4));
+          }
+          ctx.globalAlpha = clamp(e.deathTimer * 2, 0.25, 1);
+        } else if (e.hurtTimer > 0) {
+          ctx.rotate(e.facingRight ? -0.14 : 0.14);
+          ctx.scale(0.94, 1.06);
+        } else if (telegraph) {
+          ctx.scale(1.06, 0.93);
+        }
+        ctx.translate(-pivotX, -pivotY);
+      }
+
+      if (e.isDrone) {
+        drawMechanicalDrone(ctx, ex, e.y, e.w, e.h, e.facingRight, w.time, telegraph);
+      } else {
+        const spr = enemySpritesRef.current[e.kind];
+        if (spr) {
+          if (!e.facingRight) {
+            ctx.translate(drawX + e.drawSize / 2, drawY);
+            ctx.scale(-1, 1);
+            spr.draw(ctx, e.anim, -e.drawSize / 2, 0, e.drawSize, e.drawSize, assets);
+          } else {
+            spr.draw(ctx, e.anim, drawX, drawY, e.drawSize, e.drawSize, assets);
+          }
+        }
+      }
+      ctx.restore();
+      if (e.hitFlash > 0 && !reduceMotionRef.current) {
+        ctx.save();
+        ctx.globalAlpha = 0.35;
+        ctx.fillStyle = '#ffffff';
+        ctx.beginPath();
+        ctx.ellipse(ex + e.w / 2, e.y + e.h * 0.45, e.w * 0.55, e.h * 0.45, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      }
+
+      // Heavy Riot Enforcer Shield Energy Rim Highlight
+      if (e.kind === 'heavy_riot_enforcer' && e.aiState !== 'DEATH') {
+        drawRiotEnforcerShieldVfx(ctx, ex, e.y, e.w, e.h, e.facingRight, e.shieldIntact, telegraph, w.time);
+      }
+
+      // Enemy/Boss Attack Smears & Slam Zones
+      drawEnemyCombatVfx(ctx, e.kind, ex, e.y, e.w, e.h, e.facingRight, e.aiState, w.time);
+
+      // Don Kaal Kinetic Crimson Trident Guard Barrier
+      if (e.kind === 'don_kaal' && e.guardTimer > 0 && e.aiState !== 'DEATH') {
+        drawDonKaalGuardBarrier(ctx, ex, e.y, e.w, e.h, e.facingRight, w.time);
+      }
+
+      if (telegraph && e.aiState !== 'DEATH') {
+        ctx.save();
+        ctx.strokeStyle = Math.floor(w.time * 18) % 2 === 0 ? '#ef4444' : '#facc15';
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.arc(ex + e.w / 2, e.y - 16, 11, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.fillStyle = '#fde047';
+        ctx.font = 'bold 14px "Chakra Petch", sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText('!', ex + e.w / 2, e.y - 11);
+        ctx.restore();
+      }
+
+      if (e.aiState === 'STUNNED') {
+        ctx.save();
+        ctx.fillStyle = '#fde047';
+        ctx.font = 'bold 13px "Chakra Petch", sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText('STUNNED!', ex + e.w / 2, e.y - 14);
+        ctx.restore();
+      }
+
+      if (!e.isBoss && e.aiState !== 'DEATH' && e.hp < e.maxHp) {
+        const bw = 46;
+        const bx = ex + e.w / 2 - bw / 2;
+        const by = e.y - 10;
+        ctx.fillStyle = 'rgba(0,0,0,0.75)';
+        ctx.fillRect(bx - 1, by - 1, bw + 2, 7);
+        ctx.fillStyle = e.bleedTimer > 0 ? '#fb7185' : e.isDrone ? '#34d399' : '#ef4444';
+        ctx.fillRect(bx, by, bw * (e.hp / e.maxHp), 5);
+      }
+    }
+
+    // --- DRAW SHERU BHAI ---
+    const pgy = getGroundShadowY(w, p.x + p.w / 2, p.y + p.h);
+    if (pgy !== null) {
+      const hDist = Math.max(0, pgy - (p.y + p.h));
+      drawGroundShadow(ctx, p.x - camX + p.w / 2, pgy, p.w * 1.15, clamp(0.45 - hDist * 0.002, 0.14, 0.45));
+    }
+
+    const pxDraw = p.x - camX - (p.drawSize - p.w) / 2;
+    const pyDraw = p.y - (p.drawSize - p.h);
+
+    ctx.save();
+    if (p.invulnTimer > 0 && p.deathTimer <= 0 && Math.floor(w.time * 22) % 2 === 0) {
+      ctx.globalAlpha = 0.58;
+    }
+
+    const pPivotX = p.x - camX + p.w / 2;
+    const pPivotY = p.y + p.h;
+    ctx.translate(pPivotX, pPivotY);
+    ctx.scale(p.squashX, p.squashY);
+    ctx.translate(-pPivotX, -pPivotY);
+
+    if (!p.facingRight) {
+      ctx.translate(pxDraw + p.drawSize / 2, pyDraw);
+      ctx.scale(-1, 1);
+      sheruSpriteRef.current!.draw(ctx, p.anim, -p.drawSize / 2, 0, p.drawSize, p.drawSize, assets);
+    } else {
+      sheruSpriteRef.current!.draw(ctx, p.anim, pxDraw, pyDraw, p.drawSize, p.drawSize, assets);
+    }
+    ctx.restore();
+
+    // Signature Muzzle Flash & Weapon Shock-VFX on active firing frames
+    if (p.muzzleFlashTimer > 0 && p.deathTimer <= 0) {
+      const {stance: shootStance} = resolveSheruShootAction(p);
+      const {muzzleX, muzzleY} = getSheruGunWorldAnchors(
+        p.x,
+        p.y,
+        p.w,
+        p.h,
+        p.drawSize,
+        p.facingRight,
+        shootStance,
+        p.equippedGun,
+        p.aimAngle,
+      );
+      drawGunshotVfx(
+        ctx,
+        muzzleX - camX,
+        muzzleY,
+        p.facingRight,
+        p.equippedGun,
+        p.muzzleFlashTimer,
+        p.aimAngle,
+        w.time,
+        reduceMotionRef.current,
+      );
+    }
+
+    // Sword & Knife Slash Arc VFX
+    for (const arc of w.slashArcs) {
+      const progress = clamp(1 - arc.ttl / Math.max(0.01, arc.maxTtl), 0, 1);
+      if (arc.kind === 'KNIFE_1' || arc.kind === 'KNIFE_2') {
+        drawKnifeFlurryArc(
+          ctx,
+          arc.x - camX,
+          arc.y,
+          arc.facingRight,
+          arc.kind,
+          progress,
+        );
+      } else {
+        drawSwordSlashArc(
+          ctx,
+          arc.x - camX,
+          arc.y,
+          arc.facingRight,
+          arc.kind,
+          arc.isKatana,
+          progress,
+        );
+      }
+    }
+
+    // Dodge-Counter Ready Rim Indicator
+    if (p.dodgeCounterTimer > 0) {
+      ctx.save();
+      ctx.strokeStyle = '#fde047';
+      ctx.lineWidth = 2;
+      ctx.strokeRect(p.x - camX - 4, p.y - 4, p.w + 8, p.h + 8);
+      ctx.restore();
+    }
+
+    // Sunglasses Glint
+    if (p.glintTimer > 0) {
+      ctx.save();
+      const gx = p.x - camX + (p.facingRight ? p.w * 0.65 : p.w * 0.35);
+      const gy = p.y + 18;
+      const gSize = Math.sin((p.glintTimer / 1.5) * Math.PI) * 14;
+      if (gSize > 1) {
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(gx - gSize, gy - 1.5, gSize * 2, 3);
+        ctx.fillRect(gx - 1.5, gy - gSize, 3, gSize * 2);
+      }
+      ctx.restore();
+    }
+
+    // Viper Queen Mechanical Whip Visual
+    if (w.whipVisual) {
+      ctx.save();
+      ctx.strokeStyle = '#94a3b8';
+      ctx.lineWidth = 5;
+      ctx.setLineDash([7, 3]);
+      ctx.beginPath();
+      ctx.moveTo(w.whipVisual.x1 - camX, w.whipVisual.y1);
+      ctx.lineTo(w.whipVisual.x2 - camX, w.whipVisual.y2);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    // Projectiles & Crisp Bullet Tracers (Clamped to NEVER extend backward behind gun nozzle spawnX/Y!)
+    for (const proj of w.projectiles) {
+      const rx = proj.x - camX;
+      ctx.save();
+      if (proj.kind === 'bullet' || proj.kind === 'gold_bullet') {
+        const tailScale = proj.piercing ? 0.044 : 0.018;
+        const rawBackX = proj.vx * tailScale;
+        const rawBackY = proj.vy * tailScale;
+        const speedMag = Math.max(1, Math.hypot(proj.vx, proj.vy));
+        const maxTail = Math.hypot(rawBackX, rawBackY);
+        const travelled =
+          proj.spawnX !== undefined && proj.spawnY !== undefined
+            ? Math.hypot(proj.x - proj.spawnX, proj.y - proj.spawnY)
+            : maxTail;
+        const len = Math.min(maxTail, travelled);
+        const tx = rx - (proj.vx / speedMag) * len;
+        const ty = proj.y - (proj.vy / speedMag) * len;
+
+        ctx.strokeStyle = proj.color;
+        ctx.lineWidth = proj.piercing ? 6 : 3.5;
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.moveTo(tx, ty);
+        ctx.lineTo(rx, proj.y);
+        ctx.stroke();
+        if (proj.piercing && len > 4) {
+          ctx.strokeStyle = '#ffffff';
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.moveTo(rx - (proj.vx / speedMag) * (len * 0.72), proj.y - (proj.vy / speedMag) * (len * 0.72));
+          ctx.lineTo(rx, proj.y);
+          ctx.stroke();
+        }
+      }
+      ctx.fillStyle = proj.color;
+      ctx.beginPath();
+      ctx.arc(rx, proj.y, Math.max(0, proj.radius), 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#ffffff';
+      ctx.beginPath();
+      ctx.arc(rx, proj.y, Math.max(0, proj.radius * 0.45), 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+
+    // Particles & Tumbling Brass Shell Casings
+    for (const pt of w.particles) {
+      ctx.save();
+      ctx.globalAlpha = pt.alpha;
+      ctx.fillStyle = pt.color;
+      if (pt.isShell) {
+        ctx.translate(pt.x - camX, pt.y);
+        ctx.rotate(pt.rot ?? 0);
+        ctx.fillRect(-3.5, -1.5, 7, 3);
+        ctx.fillStyle = '#fef08a';
+        ctx.fillRect(-2, -1.5, 3, 1.5);
+      } else {
+        ctx.fillRect(pt.x - camX - pt.size / 2, pt.y - pt.size / 2, pt.size, pt.size);
+      }
+      ctx.restore();
+    }
+
+    // Expressive Floating Damage / Pickup Callouts
+    for (const ft of w.floatingTexts) {
+      ctx.save();
+      ctx.globalAlpha = clamp(ft.ttl / 0.85, 0, 1);
+      const pop = 1 + Math.sin(clamp((0.85 - ft.ttl) * 8, 0, Math.PI)) * 0.14;
+      ctx.font = `bold ${Math.round(16 * ft.scale * pop)}px "Chakra Petch", sans-serif`;
+      ctx.textAlign = 'center';
+      ctx.lineWidth = 3;
+      ctx.strokeStyle = 'rgba(0, 0, 0, 0.9)';
+      ctx.strokeText(ft.text, ft.x - camX, ft.y);
+      ctx.fillStyle = ft.color;
+      ctx.fillText(ft.text, ft.x - camX, ft.y);
+      ctx.restore();
+    }
+
+    ctx.restore(); // end shake
+
+    drawForegroundAtmosphere(ctx, w.levelDef, w.camX, viewW, viewH, w.time);
+
+    if (w.goPromptTimer > 0 && Math.floor(w.time * 6) % 2 === 0) {
+      ctx.save();
+      ctx.fillStyle = 'rgba(0,0,0,0.65)';
+      ctx.fillRect(viewW - 180, 74, 150, 44);
+      ctx.strokeStyle = '#fde047';
+      ctx.lineWidth = 3;
+      ctx.strokeRect(viewW - 180, 74, 150, 44);
+      ctx.fillStyle = '#fde047';
+      ctx.font = 'bold 26px "Russo One", sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('GO >>', viewW - 105, 97);
+      ctx.restore();
+    }
+  };
+
+  const updateRef = useRef(update);
+  const drawRef = useRef(draw);
+  updateRef.current = update;
+  drawRef.current = draw;
+
+  useEffect(() => {
+    let raf = 0;
+    const loop = (time: number) => {
+      if (inputRef.current) {
+        const cancelPressed = inputRef.current.actions.cancel;
+        if (cancelPressed && !lastCancelRef.current) {
+          const currentStatus = gameStateRef.current.status;
+          if (currentStatus === 'PLAYING') {
+            if (isHowToPlayOpenRef.current) {
+              setIsHowToPlayOpen(false);
+            } else {
+              setIsGameMenuOpen((open) => !open);
+            }
+          } else if (currentStatus === 'START') {
+            if (isHowToPlayOpenRef.current) {
+              setIsHowToPlayOpen(false);
+            } else {
+              exitChat({}).catch(() => {});
+            }
+          } else if (['GAME_OVER', 'VICTORY'].includes(currentStatus)) {
+            setGameState((prev) => ({...prev, status: 'START'}));
+          }
+        }
+        lastCancelRef.current = cancelPressed;
+      }
+
+      stepperRef.current?.(time, (dt) => updateRef.current(dt));
+      const ctx = canvasRef.current?.getContext('2d');
+      if (ctx) drawRef.current(ctx);
+
+      raf = requestAnimationFrame(loop);
+    };
+    raf = requestAnimationFrame(loop);
+    return () => cancelAnimationFrame(raf);
+  }, [exitChat, inputRef]);
+
+  const isMusicPlaying =
+    (gameState.status === 'PLAYING' || storyStep > 0) &&
+    !isGameMenuOpen &&
+    !isHowToPlayOpen &&
+    !bridgeState.platformPaused &&
+    !bridgeState.adShowing;
+  const effectiveMusicMuted =
+    musicMuted || !bridgeState.platformAudioEnabled || bridgeState.adShowing;
+  const activeMusicUrl = bossMusicActive ? BGM_BOSS_URL : BGM_STREET_URL;
+
+  // Bullet pips calculation (6 compact visual pips)
+  const totalPips = 6;
+  const filledPips = Math.ceil((hud.ammo / Math.max(1, hud.maxAmmo)) * totalPips);
+  const isLowAmmo = hud.ammo <= Math.max(2, Math.floor(hud.maxAmmo * 0.25));
+
+  return (
+    <div
+      className={`fixed inset-0 overflow-hidden touch-none flex flex-col text-white select-none ${
+        gameState.status === 'START' && storyStep === 0 ? 'bg-[#1a0d07]' : 'bg-[#0a0616]'
+      }`}
+      style={{fontFamily: getConfig('fontFamily')}}>
+      {!assetsReady && (
+        <div className="absolute inset-0 z-50 flex flex-col items-center justify-center bg-[#1a0d07] text-amber-300">
+          <Sparkles className="animate-spin mb-3" size={32} />
+          <div className="text-lg font-bold tracking-wider">
+            LOADING SHERU...
+          </div>
+        </div>
+      )}
+
+      <BackgroundMusic
+        url={activeMusicUrl}
+        isPlaying={isMusicPlaying}
+        isMuted={effectiveMusicMuted}
+        volume={getConfig('defaultMusicVolume')}
+      />
+
+      {/* RESPONSIVE WEAPON LOADOUT & STATUS HUD (Hidden on Title & Opening Story for Clean Fullscreen Presentation) */}
+      {gameState.status !== 'START' && storyStep === 0 && (
+      <header className="w-full max-w-full overflow-x-hidden flex flex-wrap items-center justify-between gap-x-1 gap-y-1 px-1.5 sm:px-3 py-1 bg-slate-950/95 border-b border-amber-500/35 z-20 shrink-0">
+        <div className="flex flex-wrap items-center gap-x-1.5 gap-y-1 min-w-0">
+          {/* HP Bar */}
+          <div
+            className={`min-h-[38px] flex items-center gap-1.5 bg-slate-900 rounded-lg px-2 py-1 text-[10px] sm:text-xs whitespace-nowrap border ${
+              hud.maxHp > getConfig('maxHealth')
+                ? 'border-emerald-400/70'
+                : 'border-amber-500/40'
+            }`}>
+            <Heart size={13} className="text-rose-500 shrink-0" />
+            <div className="w-12 sm:w-20 h-2 bg-slate-800 rounded-full overflow-hidden">
+              <div
+                className="h-full bg-gradient-to-r from-rose-500 via-amber-400 to-emerald-400 transition-all duration-100"
+                style={{width: `${clamp((hud.hp / Math.max(1, hud.maxHp)) * 100, 0, 100)}%`}}
+              />
+            </div>
+            <span className="font-bold text-amber-200">
+              {hud.hp}<span className="max-[400px]:hidden text-slate-400">/{hud.maxHp}</span>
+            </span>
+          </div>
+
+          {/* Active Firearm Slot (icon + name + ammo counter + bullet pips + cycle tap) */}
+          <button
+            type="button"
+            onClick={(e) => {
+              e.currentTarget.blur();
+              cycleEquippedGun(1);
+              canvasRef.current?.focus({preventScroll: true});
+            }}
+            title="Cycle Firearm (Q/E)"
+            className={`min-h-[38px] flex items-center gap-1.5 bg-slate-900 hover:bg-slate-800 active:scale-95 border rounded-lg px-2 py-1 text-[10px] sm:text-xs whitespace-nowrap transition-colors focus-visible:ring-2 focus-visible:ring-amber-300 ${
+              isLowAmmo ? 'border-rose-500/80 animate-pulse' : 'border-sky-400/60'
+            }`}>
+            <FirearmIcon gunId={hud.gunId} size={16} />
+            <div className="flex flex-col items-start leading-none">
+              <div className="flex items-center gap-1">
+                <span className="font-bold text-sky-300">{hud.gunShort}</span>
+                <span className={`font-black ${isLowAmmo ? 'text-rose-400' : 'text-amber-300'}`}>
+                  {hud.ammo}<span className="max-[400px]:hidden text-slate-400 font-semibold">/{hud.maxAmmo}</span>
+                </span>
+                {hud.unlockedGunsCount > 1 && (
+                  <span className="text-[9px] text-sky-400 font-bold">↻</span>
+                )}
+              </div>
+              <div className="hidden sm:flex items-center gap-0.5 mt-0.5" aria-hidden>
+                {Array.from({length: totalPips}).map((_, idx) => (
+                  <span
+                    key={idx}
+                    className={`w-1.5 h-1 rounded-sm ${
+                      idx < filledPips
+                        ? isLowAmmo
+                          ? 'bg-rose-400'
+                          : 'bg-amber-400'
+                        : 'bg-slate-700'
+                    }`}
+                  />
+                ))}
+              </div>
+            </div>
+          </button>
+
+          {/* Primary Melee Slot (Steel Sabre / Titanium Katana) */}
+          <button
+            type="button"
+            onClick={(e) => {
+              e.currentTarget.blur();
+              selectMeleeMode('sword');
+              canvasRef.current?.focus({preventScroll: true});
+            }}
+            title="Select Sword (F/Tab)"
+            className={`min-h-[38px] flex items-center gap-1 rounded-lg px-2 py-1 text-[10px] sm:text-xs whitespace-nowrap transition-colors active:scale-95 focus-visible:ring-2 focus-visible:ring-amber-300 border ${
+              hud.activeMelee === 'sword'
+                ? 'bg-amber-500/20 border-amber-400 text-amber-200 shadow-[0_0_8px_rgba(245,158,11,0.3)]'
+                : 'bg-slate-900 border-slate-700 text-slate-400 hover:bg-slate-800'
+            }`}>
+            <SwordIcon size={14} />
+            <span className="font-bold max-[400px]:hidden">
+              {hud.swordTier === 2 ? 'KATANA' : 'SABRE'}
+            </span>
+          </button>
+
+          {/* Secondary Weapon Slot (Combat Knife: EMPTY or Equipped + Toggle + Drop) */}
+          {!hud.hasKnife ? (
+            <div className="min-h-[38px] flex items-center gap-1 border border-dashed border-slate-600/80 bg-slate-900/60 rounded-lg px-2 py-1 text-[10px] sm:text-xs whitespace-nowrap text-slate-400">
+              <KnifeIcon size={13} />
+              <span className="font-semibold">EMPTY</span>
+            </div>
+          ) : (
+            <div className="flex items-center gap-1">
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.currentTarget.blur();
+                  selectMeleeMode();
+                  canvasRef.current?.focus({preventScroll: true});
+                }}
+                title="Toggle Combat Knife (F/Tab)"
+                className={`min-h-[38px] flex items-center gap-1 rounded-lg px-2 py-1 text-[10px] sm:text-xs whitespace-nowrap transition-colors active:scale-95 focus-visible:ring-2 focus-visible:ring-rose-300 border ${
+                  hud.activeMelee === 'knife'
+                    ? 'bg-rose-500/25 border-rose-400 text-rose-200 shadow-[0_0_10px_rgba(244,63,94,0.35)]'
+                    : 'bg-slate-900 border-slate-600 text-slate-200 hover:bg-slate-800'
+                }`}>
+                <KnifeIcon size={14} />
+                <span className="font-bold">KNIFE</span>
+              </button>
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.currentTarget.blur();
+                  dropEquippedKnife();
+                  canvasRef.current?.focus({preventScroll: true});
+                }}
+                title="Drop Knife (G)"
+                className="min-h-[38px] min-w-[44px] flex items-center justify-center rounded-lg px-2 py-1 text-[10px] sm:text-xs font-black whitespace-nowrap bg-slate-800 hover:bg-rose-700/80 active:scale-95 text-rose-300 hover:text-white border border-rose-500/50 transition-colors focus-visible:ring-2 focus-visible:ring-rose-300">
+                DROP
+              </button>
+            </div>
+          )}
+
+          {/* Score, Zone & Combo Pill */}
+          <div className="min-h-[38px] flex items-center gap-1.5 bg-slate-900 border border-slate-700 rounded-lg px-2 py-1 text-[10px] sm:text-xs whitespace-nowrap">
+            <Trophy size={12} className="text-amber-400 shrink-0" />
+            <span className="font-bold text-white">{gameState.score}</span>
+            <span className="text-pink-400 font-bold">Z{gameState.level}/{totalLevels}</span>
+            {hud.combo > 1 && (
+              <span className="text-yellow-300 font-bold">{hud.combo}x</span>
+            )}
+            {hud.dodgeCounterActive && (
+              <span className="text-emerald-300 font-black animate-pulse">CRIT</span>
+            )}
+          </div>
+        </div>
+
+        {/* Top-Right Exclusive Menu Button */}
+        <button
+          type="button"
+          onClick={() => {
+            gameAudio.playCrispClick();
+            setIsGameMenuOpen(true);
+          }}
+          className="shrink-0 min-h-[38px] flex items-center gap-1 px-3 py-1 rounded-lg bg-amber-500 hover:bg-amber-400 active:scale-95 text-slate-950 font-black text-xs tracking-wide shadow transition-colors focus-visible:ring-2 focus-visible:ring-white">
+          <Menu size={15} />
+          <span>Menu</span>
+        </button>
+      </header>
+      )}
+
+      {/* FULLSCREEN PLAYABLE CANVAS AREA (Edge-to-Edge BG Fill + Centered Player Camera) */}
+      {assetsReady && (
+        <div
+          ref={canvasContainerRef}
+          className="flex-1 w-full min-h-0 relative overflow-hidden bg-[#100814]">
+          <canvas
+            ref={canvasRef}
+            width={1280}
+            height={720}
+            tabIndex={-1}
+            onPointerDown={() => canvasRef.current?.focus({preventScroll: true})}
+            className="w-full h-full block outline-none"
+          />
+
+          {gameState.status === 'PLAYING' && hud.stageBanner && (
+            <div className="pointer-events-none absolute top-3 left-1/2 -translate-x-1/2 z-10 px-4 py-1.5 rounded-full bg-slate-950/85 border border-amber-400/70 text-amber-300 text-xs sm:text-sm font-display tracking-wider shadow-lg whitespace-nowrap">
+              {hud.stageBanner}
+            </div>
+          )}
+
+          {gameState.status === 'PLAYING' && hud.bossName && !hud.cutsceneCaption && (
+            <div className="pointer-events-none absolute top-2 left-1/2 -translate-x-1/2 z-10 w-[72%] max-w-md bg-slate-950/85 border border-rose-500/70 rounded-lg px-3 py-1 shadow-lg">
+              <div className="flex items-center justify-between text-[10px] sm:text-xs font-bold mb-0.5">
+                <span className="text-rose-400 tracking-wider">{hud.bossName}</span>
+                <span className="text-slate-300 max-[400px]:hidden">{hud.bossTitle}</span>
+              </div>
+              <div className="w-full h-2.5 bg-slate-800 rounded-full overflow-hidden">
+                <div
+                  className="h-full bg-gradient-to-r from-rose-600 via-red-500 to-amber-400 transition-all duration-100"
+                  style={{width: `${clamp((hud.bossHp / Math.max(1, hud.bossMaxHp)) * 100, 0, 100)}%`}}
+                />
+              </div>
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* ANDROID / MOBILE TWO-THUMB TOUCH CONTROLS */}
+      {showTouchControls &&
+        gameState.status === 'PLAYING' &&
+        !isGameMenuOpen &&
+        !isHowToPlayOpen &&
+        !hud.cutsceneCaption && (
+          <div className="absolute inset-0 z-30 pointer-events-none">
+            <FloatingStick
+              touch={touchRef}
+              radius={getConfig('stickRadiusPx')}
+              axis="xy"
+              className="left-4 w-[calc(42%-24px)] max-w-[165px] h-[38%] max-h-[168px] min-h-[110px]"
+              style={{bottom: 'calc(18px + env(safe-area-inset-bottom, 0px))'}}
+            />
+            <div
+              className="absolute right-4 grid grid-cols-2 items-end justify-items-end gap-2 max-w-[calc(44%-24px)]"
+              style={{bottom: 'calc(18px + env(safe-area-inset-bottom, 0px))'}}>
+              <TapButton
+                touch={touchRef}
+                name="dodge"
+                className="w-14 h-14 min-w-[48px] min-h-[48px] rounded-full border-2 border-emerald-200 bg-emerald-600/80 text-white font-bold text-[10px] flex flex-col items-center justify-center shadow-lg shrink-0">
+                <DodgeIcon size={18} />
+                <span>DODGE</span>
+              </TapButton>
+              <HoldButton
+                touch={touchRef}
+                name="gun"
+                className="w-14 h-14 min-w-[48px] min-h-[48px] rounded-full border-2 border-sky-200 bg-sky-600/80 text-white font-bold text-[10px] flex flex-col items-center justify-center shadow-lg shrink-0">
+                <FirearmIcon gunId={hud.gunId} size={18} />
+                <span>{hud.ammo}</span>
+              </HoldButton>
+              <TapButton
+                touch={touchRef}
+                name="sword"
+                className={`w-14 h-14 min-w-[48px] min-h-[48px] rounded-full border-2 text-white font-bold text-[10px] flex flex-col items-center justify-center shadow-lg shrink-0 ${
+                  hud.activeMelee === 'knife' && hud.hasKnife
+                    ? 'border-pink-200 bg-rose-600/90'
+                    : 'border-rose-200 bg-rose-600/80'
+                }`}>
+                {hud.activeMelee === 'knife' && hud.hasKnife ? (
+                  <KnifeIcon size={18} />
+                ) : (
+                  <SwordIcon size={18} />
+                )}
+                <span>{hud.activeMelee === 'knife' && hud.hasKnife ? 'KNIFE' : 'SWORD'}</span>
+              </TapButton>
+              <HoldButton
+                touch={touchRef}
+                name="jump"
+                className="w-16 h-16 min-w-[48px] min-h-[48px] rounded-full border-2 border-white bg-amber-500/85 text-slate-950 font-black text-[11px] flex flex-col items-center justify-center shadow-xl shrink-0">
+                <JumpIcon size={20} />
+                <span>JUMP</span>
+              </HoldButton>
+            </div>
+          </div>
+        )}
+
+      {/* PEACEFUL WARM GOLDEN-HOUR START SCREEN WITH ANIMATED EMBLEM LOGO & STAGE SELECT */}
+      {gameState.status === 'START' && storyStep === 0 && !autoStartPending && assetsReady && (
+        <MenuOverlay tone="neutral" zIndex={40}>
+          <div className="w-full max-w-md max-h-[calc(100dvh-24px)] overflow-y-auto flex flex-col items-center bg-gradient-to-b from-[#2c150c]/92 via-[#3c1b0e]/90 to-[#1e0c07]/94 border-2 border-amber-300/80 rounded-2xl p-5 [@media(max-height:450px)]:p-3 gap-2.5 [@media(max-height:450px)]:gap-1.5 shadow-[0_0_52px_rgba(251,146,60,0.34)] backdrop-blur-sm">
+            <div className="[@media(max-height:450px)]:hidden">
+              <SheruLogoEmblem />
+            </div>
+
+            <div className="flex flex-col items-center">
+              <h1 className="font-display text-3xl sm:text-4xl [@media(max-height:450px)]:text-2xl leading-tight text-center tracking-wide bg-gradient-to-b from-amber-50 via-amber-300 to-orange-500 bg-clip-text text-transparent drop-shadow-[0_2px_0_rgba(120,53,15,0.9)]">
+                SHERU
+              </h1>
+              <div className="px-3.5 py-0.5 rounded-full bg-gradient-to-r from-amber-600 via-rose-600 to-orange-500 border border-amber-200/80 text-[10px] sm:text-xs font-black tracking-[0.22em] text-amber-50 shadow">
+                ROAR FOR LOVE
+              </div>
+            </div>
+
+            {highScore > 0 && (
+              <div className="flex items-center gap-2 text-[11px] font-bold text-amber-200 bg-amber-950/60 border border-amber-400/35 rounded-full px-3 py-0.5">
+                <Trophy size={12} className="text-amber-300" />
+                <span>BEST: {highScore}</span>
+                <span className="text-amber-500">•</span>
+                <span>UNLOCKED: Z{maxZoneUnlocked}/{totalLevels}</span>
+              </div>
+            )}
+
+            <p className="text-amber-100/90 text-xs sm:text-sm text-center max-w-sm leading-snug">
+              Master the Sabre &amp; Combat Knife, conserve scarce gunfire for shielded elites &amp;
+              save Rani from Don Kaal across {totalLevels} zones!
+            </p>
+
+            <div className="w-full grid grid-cols-1 [@media(max-height:450px)]:grid-cols-2 gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  gameAudio.playConfirmSelect();
+                  initGame();
+                }}
+                autoFocus
+                data-testid="start-button"
+                className="w-full min-h-[48px] [@media(max-height:450px)]:min-h-[44px] bg-gradient-to-r from-amber-400 via-yellow-300 to-orange-400 hover:from-yellow-300 hover:to-amber-300 text-slate-950 px-4 py-2 rounded-xl font-black text-base sm:text-lg [@media(max-height:450px)]:text-sm tracking-wide transition-transform active:scale-95 flex items-center justify-center gap-2 shadow-lg focus-visible:ring-4 focus-visible:ring-white">
+                <Play size={20} />
+                <span>START MISSION</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  gameAudio.playCrispClick();
+                  setIsHowToPlayOpen(true);
+                }}
+                className="w-full min-h-[48px] [@media(max-height:450px)]:min-h-[44px] bg-[#361b12]/90 hover:bg-[#492519] text-amber-200 border border-amber-400/50 px-4 py-2 rounded-xl font-bold text-base sm:text-lg [@media(max-height:450px)]:text-sm flex items-center justify-center gap-2 active:scale-95 focus-visible:ring-4 focus-visible:ring-amber-300">
+                <HelpCircle size={18} />
+                <span>HOW TO PLAY</span>
+              </button>
+            </div>
+
+            {/* Responsive 8-Zone Boss Stage Select Grid */}
+            <div className="w-full grid grid-cols-4 gap-1.5">
+              {LEVELS.map((lvl, idx) => (
+                <button
+                  key={lvl.id}
+                  type="button"
+                  onClick={() => {
+                    gameAudio.playConfirmSelect();
+                    startRun(idx + 1, 0);
+                  }}
+                  className="min-h-[40px] bg-[#24120b]/90 hover:bg-[#3c1f13] active:scale-95 border border-amber-400/40 hover:border-amber-300 rounded-lg px-1 py-1 text-center transition-colors focus-visible:ring-2 focus-visible:ring-amber-300">
+                  <div className="text-[11px] font-black text-amber-300">Z{lvl.id}</div>
+                  <div className="text-[9px] text-amber-100/80 truncate max-[400px]:hidden">
+                    {lvl.subtitle}
+                  </div>
+                </button>
+              ))}
+            </div>
+          </div>
+        </MenuOverlay>
+      )}
+
+      {/* PURE SILENT OPENING CINEMATIC (Zero text overlays — only minimal Skip control) */}
+      {storyStep > 0 && (
+        <div className="fixed top-3 right-3 z-40 pointer-events-auto">
+          <button
+            type="button"
+            data-testid="skip-story-button"
+            onClick={() => {
+              gameAudio.playConfirmSelect();
+              finishStoryAndPlay();
+            }}
+            className="px-3.5 py-2 rounded-full bg-slate-950/75 hover:bg-slate-900 text-amber-200 border border-amber-400/60 text-xs font-bold tracking-wider backdrop-blur-sm active:scale-95 shadow-lg">
+            SKIP &gt;&gt;
+          </button>
+        </div>
+      )}
+
+      {/* PAUSE / GAME MENU OVERLAY */}
+      {isGameMenuOpen && !isHowToPlayOpen && (
+        <MenuOverlay tone="neutral" zIndex={40}>
+          <div className="w-full max-w-md max-h-[calc(100dvh-16px)] overflow-y-auto flex flex-col items-center bg-slate-950 border-2 border-amber-500/80 rounded-2xl p-5 [@media(max-height:450px)]:p-3 gap-3 [@media(max-height:450px)]:gap-1.5 shadow-2xl">
+            <h2 className="font-display text-3xl sm:text-4xl [@media(max-height:450px)]:text-2xl leading-tight text-amber-400">
+              GAME MENU
+            </h2>
+
+            <button
+              type="button"
+              autoFocus
+              onClick={() => {
+                gameAudio.playCrispClick();
+                setIsGameMenuOpen(false);
+              }}
+              className="w-full min-h-[48px] bg-gradient-to-r from-amber-400 to-yellow-300 hover:from-yellow-300 hover:to-amber-300 text-slate-950 px-4 py-2.5 [@media(max-height:450px)]:py-2 rounded-xl font-black text-base sm:text-lg [@media(max-height:450px)]:text-sm flex items-center justify-center gap-2 active:scale-95 focus-visible:ring-4 focus-visible:ring-white">
+              <Play size={18} />
+              <span>RESUME</span>
+            </button>
+
+            <div className="w-full grid grid-cols-2 gap-2 [@media(max-height:450px)]:gap-1.5">
+              <button
+                type="button"
+                onClick={() => {
+                  gameAudio.playCrispClick();
+                  setIsGameMenuOpen(false);
+                  startRun(gameStateRef.current.level, levelStartScoreRef.current);
+                }}
+                className="min-h-[48px] bg-slate-800 hover:bg-slate-700 text-white border border-slate-600 px-3 py-2 rounded-xl font-bold text-sm flex items-center justify-center gap-1.5 active:scale-95 focus-visible:ring-2 focus-visible:ring-amber-300">
+                <RotateCw size={16} />
+                <span>Try Level Again</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  gameAudio.playCrispClick();
+                  setIsGameMenuOpen(false);
+                  setIsHowToPlayOpen(false);
+                  setBossMusicActive(false);
+                  setGameState((prev) => ({...prev, status: 'START'}));
+                }}
+                className="min-h-[48px] bg-slate-800 hover:bg-slate-700 text-rose-300 border border-rose-500/40 px-3 py-2 rounded-xl font-bold text-sm flex items-center justify-center gap-1.5 active:scale-95 focus-visible:ring-2 focus-visible:ring-rose-300">
+                <Home size={16} />
+                <span>Quit to Menu</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  const muted = gameAudio.toggleMute();
+                  setSfxMuted(muted);
+                }}
+                className="min-h-[48px] bg-slate-800 hover:bg-slate-700 text-amber-200 border border-slate-600 px-3 py-2 rounded-xl font-bold text-sm flex items-center justify-center gap-1.5 active:scale-95 focus-visible:ring-2 focus-visible:ring-amber-300">
+                {sfxMuted ? <VolumeX size={16} /> : <Volume2 size={16} />}
+                <span>SFX: {sfxMuted ? 'Off' : 'On'}</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  gameAudio.playCrispClick();
+                  setMusicMuted((m) => !m);
+                }}
+                className="min-h-[48px] bg-slate-800 hover:bg-slate-700 text-amber-200 border border-slate-600 px-3 py-2 rounded-xl font-bold text-sm flex items-center justify-center gap-1.5 active:scale-95 focus-visible:ring-2 focus-visible:ring-amber-300">
+                {musicMuted ? <VolumeX size={16} /> : <Activity size={16} />}
+                <span>Music: {musicMuted ? 'Off' : 'On'}</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  gameAudio.playCrispClick();
+                  setAssistOn((a) => !a);
+                }}
+                className="min-h-[48px] bg-slate-800 hover:bg-slate-700 text-emerald-300 border border-emerald-500/40 px-3 py-2 rounded-xl font-bold text-sm flex items-center justify-center gap-1.5 active:scale-95 focus-visible:ring-2 focus-visible:ring-emerald-300">
+                <Shield size={16} />
+                <span>Assist: {assistOn ? 'On' : 'Off'}</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  gameAudio.playCrispClick();
+                  setIsHowToPlayOpen(true);
+                }}
+                className="min-h-[48px] bg-slate-800 hover:bg-slate-700 text-pink-300 border border-pink-500/40 px-3 py-2 rounded-xl font-bold text-sm flex items-center justify-center gap-1.5 active:scale-95 focus-visible:ring-2 focus-visible:ring-pink-300">
+                <HelpCircle size={16} />
+                <span>How to Play</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  gameAudio.playCrispClick();
+                  setReduceMotion((r) => !r);
+                }}
+                className="col-span-2 min-h-[44px] bg-slate-800 hover:bg-slate-700 text-sky-300 border border-sky-500/40 px-3 py-2 rounded-xl font-bold text-sm flex items-center justify-center gap-1.5 active:scale-95 focus-visible:ring-2 focus-visible:ring-sky-300">
+                <Sparkles size={16} />
+                <span>Reduce Shake / Flash: {reduceMotion ? 'On' : 'Off'}</span>
+              </button>
+            </div>
+          </div>
+        </MenuOverlay>
+      )}
+
+      {/* HOW TO PLAY SUB-OVERLAY */}
+      {isHowToPlayOpen && (
+        <MenuOverlay tone="neutral" zIndex={50}>
+          <div className="w-full max-w-md max-h-[calc(100dvh-16px)] overflow-y-auto flex flex-col items-center bg-slate-950 border-2 border-pink-500/80 rounded-2xl p-5 [@media(max-height:450px)]:p-3 gap-3 [@media(max-height:450px)]:gap-1.5 shadow-2xl">
+            <h2 className="font-display text-2xl sm:text-3xl [@media(max-height:450px)]:text-xl text-amber-400">
+              HOW TO PLAY
+            </h2>
+
+            <button
+              type="button"
+              autoFocus
+              onClick={() => {
+                gameAudio.playCrispClick();
+                setIsHowToPlayOpen(false);
+              }}
+              className="w-full min-h-[48px] bg-amber-400 hover:bg-amber-300 text-slate-950 px-4 py-2 rounded-xl font-black text-base flex items-center justify-center gap-2 active:scale-95 focus-visible:ring-4 focus-visible:ring-white">
+              <span>BACK</span>
+            </button>
+
+            <div className="w-full bg-slate-900 border border-slate-700 rounded-xl p-3 text-xs sm:text-sm text-slate-200 space-y-1.5">
+              <div className="flex justify-between gap-2">
+                <span className="text-amber-300 font-bold">Move / Crouch / Aim</span>
+                <span>A-D / Arrows / Touch Stick</span>
+              </div>
+              <div className="flex justify-between gap-2">
+                <span className="text-amber-300 font-bold">Jump / Double / Wall-Jump</span>
+                <span>Space / JUMP Hold</span>
+              </div>
+              <div className="flex justify-between gap-2">
+                <span className="text-rose-300 font-bold">Melee (Sword or Knife)</span>
+                <span>Z or J (+Up / Down)</span>
+              </div>
+              <div className="flex justify-between gap-2">
+                <span className="text-pink-300 font-bold">Toggle / Drop Floor Knife</span>
+                <span>F or Tab / G (or HUD tap)</span>
+              </div>
+              <div className="flex justify-between gap-2">
+                <span className="text-sky-300 font-bold">Fire Gun / Cycle Firearm</span>
+                <span>X or K / Q-E (or HUD tap)</span>
+              </div>
+              <div className="flex justify-between gap-2">
+                <span className="text-emerald-300 font-bold">Dodge Roll (+Counter Buff!)</span>
+                <span>Shift, C or L / DODGE</span>
+              </div>
+              <p className="text-emerald-300 pt-1 border-t border-slate-800">
+                Conserve scarce gun ammo for shielded elites &amp; agile bosses—sub-NPCs don&apos;t
+                drop bullets! Lead with your Sabre or Combat Knife, dodge flames &amp; grab hidden
+                Energy Tonics (+35 HP) &amp; Vitality Medkits (+20 Max HP).
+              </p>
+            </div>
+          </div>
+        </MenuOverlay>
+      )}
+
+      {/* GAME OVER OVERLAY */}
+      {gameState.status === 'GAME_OVER' && (
+        <MenuOverlay tone="danger" zIndex={40}>
+          <div className="w-full max-w-md max-h-[calc(100dvh-16px)] overflow-y-auto flex flex-col items-center bg-slate-950 border-2 border-rose-500 rounded-2xl p-5 [@media(max-height:450px)]:p-3 gap-3 [@media(max-height:450px)]:gap-1.5 shadow-2xl">
+            <h2 className="font-display text-3xl sm:text-4xl [@media(max-height:450px)]:text-2xl text-rose-400">
+              KNOCKED OUT
+            </h2>
+            <p className="text-slate-200 text-sm sm:text-base text-center">
+              Zone {gameState.level} · Score: <strong className="text-amber-300">{gameState.score}</strong>
+            </p>
+            <div className="w-full grid grid-cols-1 [@media(max-height:450px)]:grid-cols-2 gap-2">
+              {bridgeState.isRewardedSupported && (
+                <button
+                  type="button"
+                  onClick={async () => {
+                    gameAudio.playConfirmSelect();
+                    const ok = await playgamaBridge.showRewarded('second_wind');
+                    if (ok) reviveInPlace();
+                  }}
+                  className="col-span-full w-full min-h-[48px] bg-gradient-to-r from-emerald-500 to-teal-400 hover:from-emerald-400 hover:to-teal-300 text-slate-950 px-4 py-2.5 rounded-xl font-black text-base flex items-center justify-center gap-2 active:scale-95 focus-visible:ring-4 focus-visible:ring-white">
+                  <Sparkles size={18} />
+                  <span>SECOND WIND (WATCH AD · 75% HP)</span>
+                </button>
+              )}
+              <button
+                type="button"
+                autoFocus
+                data-testid="start-button"
+                onClick={async () => {
+                  gameAudio.playConfirmSelect();
+                  await playgamaBridge.showInterstitial('retry_zone');
+                  retryCurrentLevel();
+                }}
+                className="w-full min-h-[48px] bg-amber-400 hover:bg-amber-300 text-slate-950 px-4 py-2.5 rounded-xl font-black text-base flex items-center justify-center gap-2 active:scale-95 focus-visible:ring-4 focus-visible:ring-white">
+                <RotateCw size={18} />
+                <span>RETRY ZONE {gameState.level}</span>
+              </button>
+              <button
+                type="button"
+                onClick={async () => {
+                  gameAudio.playCrispClick();
+                  await playgamaBridge.showInterstitial('back_to_menu');
+                  setGameState((prev) => ({...prev, status: 'START'}));
+                }}
+                className="w-full min-h-[48px] bg-slate-800 hover:bg-slate-700 text-white border border-slate-600 px-4 py-2.5 rounded-xl font-bold text-base flex items-center justify-center gap-2 active:scale-95 focus-visible:ring-2 focus-visible:ring-amber-300">
+                <Home size={18} />
+                <span>MAIN MENU</span>
+              </button>
+            </div>
+          </div>
+        </MenuOverlay>
+      )}
+
+      {/* VICTORY / RESCUE COMPLETE OVERLAY */}
+      {gameState.status === 'VICTORY' && (
+        <MenuOverlay tone="victory" zIndex={40}>
+          <div className="w-full max-w-md max-h-[calc(100dvh-16px)] overflow-y-auto flex flex-col items-center bg-slate-950 border-2 border-amber-400 rounded-2xl p-5 [@media(max-height:450px)]:p-3 gap-3 [@media(max-height:450px)]:gap-1.5 shadow-2xl">
+            <div className="flex items-center gap-2 text-xs font-bold tracking-widest text-emerald-300 uppercase">
+              <Star size={16} />
+              <span>RANI RESCUED!</span>
+            </div>
+            <h2 className="font-display text-3xl sm:text-4xl [@media(max-height:450px)]:text-2xl text-amber-300 text-center">
+              VICTORY!
+            </h2>
+            <div className="w-full grid grid-cols-3 gap-2 bg-slate-900 border border-slate-700 rounded-xl p-2.5 text-center">
+              <div>
+                <div className="text-[10px] text-slate-400 uppercase">Score</div>
+                <div className="text-sm sm:text-base font-black text-amber-300">{gameState.score}</div>
+              </div>
+              <div>
+                <div className="text-[10px] text-slate-400 uppercase">Max Combo</div>
+                <div className="text-sm sm:text-base font-black text-pink-300">{hud.maxCombo}x</div>
+              </div>
+              <div>
+                <div className="text-[10px] text-slate-400 uppercase">Time</div>
+                <div className="text-sm sm:text-base font-black text-emerald-300">{formatTime(hud.runTimeSec)}</div>
+              </div>
+            </div>
+            <button
+              type="button"
+              autoFocus
+              data-testid="start-button"
+              onClick={() => {
+                gameAudio.playConfirmSelect();
+                resetGame();
+              }}
+              className="w-full min-h-[48px] bg-gradient-to-r from-amber-400 to-yellow-300 hover:from-yellow-300 hover:to-amber-300 text-slate-950 px-4 py-2.5 rounded-xl font-black text-base flex items-center justify-center gap-2 active:scale-95 focus-visible:ring-4 focus-visible:ring-white">
+              <RotateCw size={18} />
+              <span>PLAY AGAIN</span>
+            </button>
+          </div>
+        </MenuOverlay>
+      )}
+    </div>
+  );
+}
+
+function SheruLogoEmblem() {
+  return (
+    <div className="relative w-[132px] h-[94px] flex items-center justify-center overflow-hidden animate-sheru-float">
+      {/* Rotating Warm Sunburst Halo Behind Emblem */}
+      <svg
+        width="92"
+        height="92"
+        viewBox="0 0 92 92"
+        className="absolute opacity-60 animate-sheru-halo pointer-events-none">
+        <circle cx="46" cy="46" r="41" fill="none" stroke="#fbbf24" strokeWidth="1.8" strokeDasharray="7 6" />
+        <circle cx="46" cy="46" r="34" fill="none" stroke="#fb7185" strokeWidth="1.2" strokeDasharray="3 9" />
+      </svg>
+
+      {/* Diagonal Gleam Sweep Overlay */}
+      <div className="pointer-events-none absolute inset-y-2 left-0 w-7 bg-gradient-to-r from-transparent via-amber-100/50 to-transparent animate-sheru-gleam" />
+
+      <svg width="118" height="84" viewBox="0 0 118 84" className="relative z-10 drop-shadow-[0_4px_14px_rgba(245,158,11,0.55)]">
+        {/* Crossed Sword & Tactical Pistol Behind Crest */}
+        <g stroke="#e2e8f0" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+          <line x1="20" y1="70" x2="96" y2="12" stroke="#f8fafc" strokeWidth="4" />
+          <line x1="20" y1="70" x2="96" y2="12" stroke="#fbbf24" strokeWidth="1.5" />
+          <line x1="26" y1="54" x2="38" y2="66" stroke="#fbbf24" strokeWidth="4" />
+          <path d="M95 66 L26 20 L32 14 L98 56 Z" fill="#451a03" stroke="#fbbf24" strokeWidth="1.8" />
+          <path d="M84 59 L92 73 L82 75 L76 62 Z" fill="#291208" stroke="#fbbf24" strokeWidth="1.8" />
+        </g>
+
+        {/* Gold Shield Crest Backing */}
+        <polygon
+          points="59,4 88,16 84,56 59,78 34,56 30,16"
+          fill="#2d140c"
+          stroke="#fbbf24"
+          strokeWidth="3"
+        />
+        <polygon
+          points="59,9 83,19 80,53 59,72 38,53 35,19"
+          fill="none"
+          stroke="#fef08a"
+          strokeWidth="1"
+          opacity="0.6"
+        />
+
+        {/* Metallic Gold & Ivory Lion Mane */}
+        <polygon
+          points="59,12 75,20 79,36 72,54 59,62 46,54 39,36 43,20"
+          fill="#f59e0b"
+          stroke="#fef08a"
+          strokeWidth="1.5"
+        />
+        {/* Lion Face */}
+        <polygon
+          points="59,19 70,26 70,42 59,52 48,42 48,26"
+          fill="#fffbeb"
+        />
+        {/* Lion Ears */}
+        <polygon points="44,18 50,22 45,27" fill="#fbbf24" />
+        <polygon points="74,18 68,22 73,27" fill="#fbbf24" />
+
+        {/* Black Aviator Sunglasses */}
+        <path d="M46,29 L57,29 L55,37 L48,37 Z" fill="#09090b" stroke="#fbbf24" strokeWidth="1.2" />
+        <path d="M61,29 L72,29 L70,37 L63,37 Z" fill="#09090b" stroke="#fbbf24" strokeWidth="1.2" />
+        <line x1="57" y1="30" x2="61" y2="30" stroke="#fbbf24" strokeWidth="1.5" />
+        <line x1="49" y1="31" x2="53" y2="31" stroke="#ffffff" strokeWidth="1.5" />
+        <line x1="64" y1="31" x2="68" y2="31" stroke="#ffffff" strokeWidth="1.5" />
+
+        {/* Muzzle & Crimson Nose */}
+        <polygon points="56,40 62,40 59,44" fill="#be123c" />
+        <path d="M53,47 Q59,51 65,47" fill="none" stroke="#451a03" strokeWidth="1.8" strokeLinecap="round" />
+      </svg>
+    </div>
+  );
+}
+
+function SwordIcon({size = 16}: {size?: number}) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+      <path d="M14.5 17.5L3 6V3h3l11.5 11.5" />
+      <path d="M13 19l6-6" />
+      <path d="M16 16l4 4" />
+      <path d="M19 21l2-2" />
+    </svg>
+  );
+}
+
+function KnifeIcon({size = 16}: {size?: number}) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+      <path d="M4 20l5-5" />
+      <path d="M7 13l4 4" />
+      <path d="M9.5 14.5L19 5c1.2-1.2 2-1.5 2-1.5s-.3 3.2-2.5 5.5L13 14.5" />
+    </svg>
+  );
+}
+
+function FirearmIcon({gunId, size = 18}: {gunId: GunId; size?: number}) {
+  if (gunId === 'syndicate_smg') {
+    return (
+      <svg width={size} height={size} viewBox="0 0 24 24" fill="none">
+        <rect x="2" y="9" width="3" height="4" fill="#475569" />
+        <rect x="4" y="8" width="14" height="5" rx="0.8" fill="#334155" stroke="#eab308" strokeWidth="1" />
+        <rect x="11" y="9.5" width="5" height="1.5" fill="#38bdf8" />
+        <rect x="8" y="6" width="4" height="2" fill="#0f172a" />
+        <rect x="18" y="9" width="4" height="3" fill="#1e293b" />
+        <path d="M11 13h3l1.5 6h-3z" fill="#334155" stroke="#fbbf24" strokeWidth="0.8" />
+        <rect x="15.5" y="13" width="2.5" height="5" fill="#1e293b" />
+        <path d="M6 13l-1.5 5H7l1-5z" fill="#0f172a" />
+      </svg>
+    );
+  }
+  if (gunId === 'heavy_shotgun') {
+    return (
+      <svg width={size} height={size} viewBox="0 0 24 24" fill="none">
+        <path d="M1 12l5-2v4l-4 3z" fill="#1e293b" stroke="#eab308" strokeWidth="0.8" />
+        <rect x="5" y="9" width="9" height="4.5" fill="#334155" stroke="#0f172a" strokeWidth="0.8" />
+        <rect x="7" y="10.5" width="5" height="1.5" fill="#f97316" />
+        <rect x="14" y="9" width="9" height="2.2" fill="#64748b" />
+        <rect x="14" y="11.5" width="8" height="2" fill="#1e293b" />
+        <rect x="13" y="11.5" width="6" height="3" fill="#92400e" stroke="#fbbf24" strokeWidth="0.6" />
+        <path d="M5 13.5l-1 4h2.5l1-4z" fill="#0f172a" />
+      </svg>
+    );
+  }
+  if (gunId === 'marksman_rifle') {
+    return (
+      <svg width={size} height={size} viewBox="0 0 24 24" fill="none">
+        <path d="M1 11h4v3l-4 1.5z" fill="#1e293b" stroke="#eab308" strokeWidth="0.8" />
+        <rect x="5" y="10" width="11" height="4" fill="#334155" stroke="#0f172a" strokeWidth="0.8" />
+        <rect x="10" y="11.2" width="5" height="1.3" fill="#34d399" />
+        <rect x="16" y="10.8" width="7" height="2" fill="#94a3b8" />
+        <rect x="7" y="6.5" width="7" height="2.5" rx="0.6" fill="#0f172a" stroke="#eab308" strokeWidth="0.8" />
+        <rect x="12.5" y="7" width="1.5" height="1.5" fill="#34d399" />
+        <rect x="9.5" y="14" width="3" height="4" fill="#334155" />
+        <path d="M6.5 14l-1.5 4h2l1.2-4z" fill="#0f172a" />
+      </svg>
+    );
+  }
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none">
+      <rect x="4" y="7" width="16" height="4.5" rx="0.6" fill="#f59e0b" stroke="#0f172a" strokeWidth="0.9" />
+      <rect x="5" y="7.5" width="13" height="1.4" fill="#fef08a" />
+      <rect x="11" y="8" width="3.5" height="1.5" fill="#1e293b" />
+      <rect x="5" y="11.5" width="13" height="1.8" fill="#334155" />
+      <path d="M6 13l-1.5 6H9l1.2-6z" fill="#1e293b" stroke="#eab308" strokeWidth="0.8" />
+      <rect x="10.5" y="13" width="3" height="2.5" stroke="#1e293b" strokeWidth="1" fill="none" />
+    </svg>
+  );
+}
+
+function DodgeIcon({size = 16}: {size?: number}) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+      <path d="M13 4l6 8-6 8" />
+      <path d="M5 12h14" />
+      <path d="M5 7h4" />
+      <path d="M5 17h4" />
+    </svg>
+  );
+}
+
+function JumpIcon({size = 16}: {size?: number}) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round">
+      <path d="M12 19V5" />
+      <path d="M5 12l7-7 7 7" />
+    </svg>
+  );
+}

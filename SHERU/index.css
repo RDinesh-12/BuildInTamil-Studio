@@ -1,0 +1,44 @@
+@import "@fontsource/chakra-petch/400.css";
+@import "@fontsource/chakra-petch/600.css";
+@import "@fontsource/chakra-petch/700.css";
+@import "@fontsource/russo-one/400.css";
+@import "tailwindcss";
+
+@layer base {
+  html,
+  body,
+  #root {
+    width: 100%;
+    height: 100%;
+    margin: 0;
+    padding: 0;
+    overflow: hidden;
+    touch-action: none;
+    overscroll-behavior: none;
+    user-select: none;
+    -webkit-user-select: none;
+    -webkit-touch-callout: none;
+    background-color: #160c07;
+  }
+}
+
+@keyframes sheruFloat {
+  0%, 100% { transform: translateY(0px); }
+  50% { transform: translateY(-4px); }
+}
+
+@keyframes sheruHaloSpin {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+
+@keyframes sheruGlintSweep {
+  0%, 72% { transform: translateX(-140%) skewX(-22deg); opacity: 0; }
+  82% { opacity: 0.72; }
+  94%, 100% { transform: translateX(220%) skewX(-22deg); opacity: 0; }
+}
+
+.font-display { font-family: 'Russo One', 'Chakra Petch', sans-serif; }
+.animate-sheru-float { animation: sheruFloat 3.6s ease-in-out infinite; }
+.animate-sheru-halo { animation: sheruHaloSpin 18s linear infinite; }
+.animate-sheru-gleam { animation: sheruGlintSweep 4.2s ease-in-out infinite; }
