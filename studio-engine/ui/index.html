@@ -1,0 +1,125 @@
+﻿<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <title>BuildInTamil Studio Engine</title>
+  <style>
+    * { box-sizing: border-box; }
+    body { font-family: system-ui, sans-serif; background: #0c101b; color: #eef2ff; margin: 0; padding: 18px; }
+    .layout { display: grid; grid-template-columns: 340px 1fr 330px; gap: 18px; max-width: 1400px; margin: 0 auto; }
+    .card { background: #151c2e; border: 1px solid #263252; border-radius: 12px; padding: 16px; margin-bottom: 14px; }
+    h2 { margin: 0 0 10px; font-size: 15px; color: #a5b4fc; }
+    label { display: block; font-size: 12px; color: #cbd5e1; margin: 9px 0 4px; font-weight: 600; }
+    input, select, textarea { width: 100%; background: #0d1322; color: #fff; border: 1px solid #304068; border-radius: 8px; padding: 8px 10px; font-size: 13px; }
+    textarea { min-height: 110px; resize: vertical; }
+    .check { display: flex; align-items: center; gap: 8px; margin-top: 10px; }
+    .check input { width: auto; }
+    .preview-box { display: flex; flex-direction: column; align-items: center; }
+    .phone { width: 324px; height: 576px; border: 2px solid #3b4d7a; border-radius: 14px; overflow: hidden; background: #000; }
+    .phone iframe { width: 1080px; height: 1920px; border: 0; transform: scale(0.3); transform-origin: 0 0; pointer-events: none; }
+    .scrubber { width: 100%; max-width: 400px; margin-top: 12px; }
+    .btn-row { display: flex; gap: 8px; margin-top: 10px; }
+    button { flex: 1; background: #4f46e5; color: #fff; border: 0; border-radius: 8px; padding: 10px; font-size: 13px; font-weight: 600; cursor: pointer; }
+    button.sec { background: #263252; }
+    button.go { background: #059669; }
+    pre { background: #090d16; border: 1px solid #222e4a; border-radius: 8px; padding: 10px; font-size: 11.5px; color: #7dd3fc; max-height: 190px; overflow: auto; white-space: pre-wrap; }
+  </style>
+</head>
+<body>
+  <div class="layout">
+    <div class="card">
+      <h2>1. Project & Audio</h2>
+      <label>Video Title</label>
+      <input id="title" value="Studio_Short_01" />
+      <label>Voiceover Audio (voice.mp3)</label>
+      <input id="audioFile" type="file" accept="audio/*" />
+      <label>Scenario / Beat Description</label>
+      <textarea id="description">Day: Hero enters the studio.
+Night: Sudden bug shock and rain!
+Golden: Wins 10/10 review confetti.</textarea>
+      <div class="btn-row"><button id="prepareBtn">Save & Generate Story</button></div>
+    </div>
+
+    <div class="card preview-box">
+      <h2>Live 9:16 Studio Preview</h2>
+      <div class="phone"><iframe id="previewFrame" src="/engine/studio.html"></iframe></div>
+      <div class="scrubber">
+        <label>Frame: <span id="frameLabel">0</span> / <span id="totalLabel">300</span></label>
+        <input id="frameSlider" type="range" min="0" max="299" value="0" />
+        <div class="btn-row">
+          <button class="sec" id="playBtn">Play / Pause</button>
+          <button class="sec" id="reloadBtn">Reload</button>
+        </div>
+      </div>
+    </div>
+
+    <div>
+      <div class="card">
+        <h2>2. Style, World & FX</h2>
+        <label>Style Mode</label>
+        <select id="styleMode">
+          <option value="anime">Anime (3-Step Cel + Speed Lines)</option>
+          <option value="cartoon">Cartoon (Bean-Head 2-Step Toon)</option>
+        </select>
+        <label>3D World Preset</label>
+        <select id="world">
+          <option value="devRoom">Game Dev Studio</option>
+          <option value="animeStreet">Anime Street</option>
+          <option value="valley">Open Valley</option><option value="aiCustom">AI Generated 3D World (Ollama)</option>
+        </select>
+        <label>Lighting Mood</label>
+        <select id="moodArc">
+          <option value="day">Daylight</option>
+          <option value="golden">Golden Hour</option>
+          <option value="twilight">Twilight</option>
+          <option value="night">Night</option>
+          <option value="dawn">Dawn</option>
+        </select>
+        <label>Camera Energy</label>
+        <select id="cameraEnergy">
+          <option value="snappy">Snappy (Push-ins & Shakes)</option>
+          <option value="chill">Chill (Smooth Glides)</option>
+          <option value="chaotic">Chaotic (Heavy Anime Shakes)</option>
+        </select>
+        <label>Weather / Particle FX</label>
+        <select id="fxWeather">
+          <option value="auto">Auto (From Description)</option>
+          <option value="rain">Rain Streaks</option>
+          <option value="sakura">Sakura Petals</option>
+          <option value="confetti">Confetti</option>
+          <option value="none">None</option>
+        </select>
+        <label>Music Style</label>
+        <select id="musicStyle">
+          <option value="auto">Auto (Match Style)</option>
+          <option value="anime_synth">Anime Synth</option>
+          <option value="cartoon_march">Cartoon March</option>
+          <option value="lofi">Lo-Fi Chill</option>
+        </select>
+        <div class="check">
+          <input id="fxSpeed" type="checkbox" checked />
+          <label for="fxSpeed" style="margin:0;">Anime Speed Lines & Impact Frames</label>
+        </div>
+      </div>
+
+            <div class="card">
+        <h2>AI 3D World Builder (Local Ollama)</h2>
+        <label>Describe Any 3D Scene</label>
+        <textarea id="aiWorldPrompt" style="min-height:68px;" placeholder="e.g., Cozy anime rooftop at sunset with glowing vending machine, chain-link fence, and water tank"></textarea>
+        <div class="btn-row"><button id="genWorldBtn">Generate 3D World (Free Local AI)</button></div>
+      </div>
+
+      <div class="card">
+        <h2>3. Local Render</h2>
+        <div class="btn-row">
+          <button class="sec" id="stillsBtn">Preview Stills</button>
+          <button class="go" id="renderBtn">Render MP4</button>
+        </div>
+        <pre id="statusLog">Ready. Edit parameters & click Save & Generate Story!</pre>
+      </div>
+    </div>
+  </div>
+  <script src="/app.js"></script>
+</body>
+</html>
+
