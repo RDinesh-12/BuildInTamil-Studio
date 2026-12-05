@@ -123,3 +123,137 @@ $("genWorldBtn").addEventListener("click", async () => {
     $("statusLog").textContent = "Ollama Error: " + err.message;
   }
 });
+
+$("aiStoryBtn").addEventListener("click", async () => {
+  $("statusLog").textContent = "Ollama AI Director is writing your shots, camera moves & subtitles (~4-8s)...";
+  try {
+    const resp = await fetch("/api/generate-story", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        title: $("title").value,
+        description: $("description").value,
+        styleMode: $("styleMode").value,
+        world: $("world").value,
+        cameraEnergy: $("cameraEnergy").value,
+        musicStyle: $("musicStyle").value,
+      }),
+    });
+    const data = await resp.json();
+    if (!data.ok) throw new Error(data.error);
+    $("totalLabel").textContent = data.total;
+    $("frameSlider").max = data.total - 1;
+    $("frameSlider").value = 0;
+    $("previewFrame").src = "/engine/studio.html?t=" + Date.now();
+    const summary = data.shots.map((s, i) => `Beat ${i + 1} [${s.mood}/${s.camMove}]: "${s.caption}"`).join("\n");
+    $("statusLog").textContent = `AI Directed "${data.title}" (${data.beats} beats, ${data.total} frames)!\n\n${summary}`;
+  } catch (err) {
+    $("statusLog").textContent = "AI Director Error: " + err.message;
+  }
+});
+
+$("fullAutoBtn").addEventListener("click", async () => {
+  if (!$("fullOllamaToggle").checked) {
+    $("statusLog").textContent = "Turn ON 'Full Ollama Autopilot' checkbox first!";
+    return;
+  }
+  $("statusLog").textContent = "Full Ollama Autopilot running...\n1/3 Syncing Voice\n2/3 Building 3D World\n3/3 Designing Custom Cast & Every Frame (~8-15s)...";
+  try {
+    const file = $("audioFile").files?.[0];
+    let audioBase64 = null;
+    if (file) {
+      audioBase64 = await new Promise((res) => {
+        const r = new FileReader();
+        r.onload = () => res(String(r.result || "").split(",")[1] || null);
+        r.readAsDataURL(file);
+      });
+    }
+    const resp = await fetch("/api/ollama-full-autopilot", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        title: $("title").value,
+        description: $("description").value,
+        worldPrompt: $("aiWorldPrompt")?.value || $("description").value,
+        styleMode: $("styleMode").value,
+        musicStyle: $("musicStyle").value,
+        audioBase64,
+      }),
+    });
+    const data = await resp.json();
+    if (!data.ok) throw new Error(data.error);
+
+    $("world").value = "aiCustom";
+    $("totalLabel").textContent = data.total;
+    $("frameSlider").max = data.total - 1;
+    $("frameSlider").value = 0;
+    $("previewFrame").src = "/engine/studio.html?t=" + Date.now();
+    $("statusLog").textContent =
+      `FULL AUTOPILOT COMPLETE!\n` +
+      `Title: ${data.title}\n` +
+      `3D World: ${data.worldName} (${data.worldObjects} objects)\n` +
+      `Custom Characters Designed: ${data.castCount}\n` +
+      `Beats: ${data.beats} | Total Frames: ${data.total}\n\n` +
+      `Click Play to preview, or Render MP4 to export!`;
+  } catch (err) {
+    $("statusLog").textContent = "Autopilot Error: " + err.message;
+  }
+});
+
+const customCastState = {};
+function updateLiveChar() {
+  const role = $("charRole").value;
+  const design = {
+    hairStyle: $("charHairStyle").value,
+    outfit: $("charOutfit").value,
+    skin: $("charSkin").value,
+    hair: $("charHair").value,
+    shirt: $("charShirt").value,
+    eyeColor: $("charEye").value,
+    glasses: $("charGlasses").checked,
+    headphones: $("charHeadphones").checked,
+    scarf: $("charScarf").checked,
+  };
+  if ($("charProp").value !== "none") design.prop = $("charProp").value;
+  customCastState[role] = design;
+
+  const win = $("previewFrame").contentWindow;
+  if (win) {
+    win.LIVE_CAST_OVERRIDE = customCastState;
+    drawFrame($("frameSlider").value);
+  }
+}
+
+["charRole","charHairStyle","charOutfit","charSkin","charHair","charShirt","charEye","charProp","charGlasses","charHeadphones","charScarf"]
+  .forEach((id) => $(id).addEventListener("input", updateLiveChar));
+
+$("saveCharBtn").addEventListener("click", async () => {
+  updateLiveChar();
+  const resp = await fetch("/api/save-cast", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(customCastState),
+  });
+  const data = await resp.json();
+  $("statusLog").textContent = data.ok ? "Character design saved! It will be used in Preview & MP4 Render." : ("Error: " + data.error);
+});
+
+$("genCharBtn")?.addEventListener("click", async () => {
+  const prompt = $("charPrompt").value.trim();
+  if (!prompt) return;
+  const role = $("charRole").value;
+  $("statusLog").textContent = `Ollama is drawing smooth vector "${role}" character (~5-10s)...`;
+  try {
+    const resp = await fetch("/api/generate-character", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ role, prompt, styleMode: $("styleMode").value, model: "qwen2.5-coder:7b" }),
+    });
+    const data = await resp.json();
+    if (!data.ok) throw new Error(data.error);
+    $("previewFrame").src = "/engine/studio.html?t=" + Date.now();
+    $("statusLog").textContent = `Smooth AI character "${role}" drawn & loaded!`;
+  } catch (err) {
+    $("statusLog").textContent = "Character Gen Error: " + err.message;
+  }
+});

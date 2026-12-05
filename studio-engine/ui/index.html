@@ -37,7 +37,7 @@
       <textarea id="description">Day: Hero enters the studio.
 Night: Sudden bug shock and rain!
 Golden: Wins 10/10 review confetti.</textarea>
-      <div class="btn-row"><button id="prepareBtn">Save & Generate Story</button></div>
+      <div class="btn-row"><button id="prepareBtn" class="sec">Quick Sync</button><button id="aiStoryBtn">AI Direct Story (Ollama)</button></div>
     </div>
 
     <div class="card preview-box">
@@ -98,11 +98,34 @@ Golden: Wins 10/10 review confetti.</textarea>
         </select>
         <div class="check">
           <input id="fxSpeed" type="checkbox" checked />
-          <label for="fxSpeed" style="margin:0;">Anime Speed Lines & Impact Frames</label>
+                    <label for="fxSpeed" style="margin:0;">Anime Speed Lines & Impact Frames</label>
+        </div>
+        <div class="check" style="margin-top:12px; padding:10px; background:#1e1b4b; border:1px solid #4f46e5; border-radius:8px;">
+          <input id="fullOllamaToggle" type="checkbox" checked />
+          <label for="fullOllamaToggle" style="margin:0; color:#c7d2fe;">Full Ollama Autopilot (World + Custom Cast + Every Frame)</label>
+        </div>
+        <div class="btn-row">
+          <button id="fullAutoBtn" style="background:#7c3aed;">Run Full Ollama Autopilot (1-Click)</button>
         </div>
       </div>
 
-            <div class="card">
+                        <div class="card">
+        <h2>AI Character Designer (Prompt → Smooth Vector)</h2>
+        <label>Character Slot</label>
+        <select id="charRole">
+          <option value="hero">Hero (Main)</option>
+          <option value="rival">Rival</option>
+          <option value="boss">Boss</option>
+          <option value="gamer">Gamer / Friend</option>
+        </select>
+        <label>Describe Character Look</label>
+        <textarea id="charPrompt" style="min-height:76px;" placeholder="e.g., Smooth anime cyberpunk coder with messy dark hair, glowing cyan visor, oversized dark hoodie, soft cel-shading"></textarea>
+        <div class="btn-row">
+          <button id="genCharBtn" style="background:#0ea5e9;">Draw Smooth Character (Ollama)</button>
+        </div>
+      </div>
+
+      <div class="card">
         <h2>AI 3D World Builder (Local Ollama)</h2>
         <label>Describe Any 3D Scene</label>
         <textarea id="aiWorldPrompt" style="min-height:68px;" placeholder="e.g., Cozy anime rooftop at sunset with glowing vending machine, chain-link fence, and water tank"></textarea>
@@ -122,4 +145,8 @@ Golden: Wins 10/10 review confetti.</textarea>
   <script src="/app.js"></script>
 </body>
 </html>
+
+
+
+
 

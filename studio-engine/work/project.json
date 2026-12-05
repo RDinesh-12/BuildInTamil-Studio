@@ -1,10 +1,9 @@
 {
   "title": "Studio_Short_01",
   "description": "Day: Hero enters the studio.\nNight: Sudden bug shock and rain!\nGolden: Wins 10/10 review confetti.",
+  "worldPrompt": "Day: Hero enters the studio.\nNight: Sudden bug shock and rain!\nGolden: Wins 10/10 review confetti.",
   "styleMode": "anime",
-  "world": "devRoom",
-  "moodArc": "day",
-  "cameraEnergy": "snappy",
-  "fxWeather": "auto",
-  "fxSpeed": true
+  "musicStyle": "auto",
+  "audioBase64": null,
+  "world": "aiCustom"
 }
