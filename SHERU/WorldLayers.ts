@@ -70,12 +70,11 @@ export function drawCoverBackground(
   );
   const sw = bgImg.naturalWidth;
 
-  const tileW = Math.max(viewW, (sw / sh) * viewH);
+  const tileW = Math.max(64, (sw / sh) * viewH);
   const offset = ((camX * parallaxSpeed) % tileW + tileW) % tileW;
 
-  ctx.drawImage(bgImg, 0, sy, sw, sh, -offset, 0, tileW, viewH);
-  if (-offset + tileW < viewW) {
-    ctx.drawImage(bgImg, 0, sy, sw, sh, -offset + tileW, 0, tileW, viewH);
+  for (let dx = -offset; dx < viewW; dx += tileW) {
+    ctx.drawImage(bgImg, 0, sy, sw, sh, dx, 0, tileW + 0.5, viewH);
   }
 }
 

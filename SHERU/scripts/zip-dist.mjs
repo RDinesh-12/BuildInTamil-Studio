@@ -15,15 +15,29 @@ if (!fs.existsSync(distDir) || !fs.existsSync(path.join(distDir, 'index.html')))
 fs.mkdirSync(releaseDir, {recursive: true});
 if (fs.existsSync(zipPath)) fs.unlinkSync(zipPath);
 
-execFileSync(
-  'powershell',
-  [
-    '-NoProfile',
-    '-Command',
-    `Add-Type -AssemblyName System.IO.Compression.FileSystem; [System.IO.Compression.ZipFile]::CreateFromDirectory('${distDir.replace(/'/g, "''")}', '${zipPath.replace(/'/g, "''")}', [System.IO.Compression.CompressionLevel]::Optimal, $false)`,
-  ],
-  {stdio: 'inherit'},
-);
+// Package via Python zipfile with explicit POSIX 0644/0666 file mode bits (0x81b60000)
+// and Unix forward-slash paths so Linux/CDN unpackers never extract files with mode 000.
+const pyScript = `
+import os, time, zipfile
+dist_dir = r'''${distDir}'''
+zip_path = r'''${zipPath}'''
+with zipfile.ZipFile(zip_path, 'w', compression=zipfile.ZIP_DEFLATED, compresslevel=9) as zf:
+    for base, _, files in os.walk(dist_dir):
+        for fn in sorted(files):
+            full = os.path.join(base, fn)
+            rel = os.path.relpath(full, dist_dir).replace('\\\\', '/')
+            st = os.stat(full)
+            dt = time.localtime(st.st_mtime)[:6]
+            zi = zipfile.ZipInfo(rel, date_time=(max(1980, dt[0]), dt[1], dt[2], dt[3], dt[4], dt[5]))
+            zi.compress_type = zipfile.ZIP_DEFLATED
+            zi.external_attr = 0o100666 << 16
+            with open(full, 'rb') as fp:
+                zf.writestr(zi, fp.read())
+    bad = [info.filename for info in zf.infolist() if (info.external_attr >> 16) == 0 or '\\\\' in info.filename]
+    assert not bad, f'Invalid zip entries: {bad}'
+`;
+
+execFileSync('python', ['-c', pyScript], {stdio: 'inherit'});
 
 const stats = fs.statSync(zipPath);
 const sizeMb = (stats.size / (1024 * 1024)).toFixed(2);

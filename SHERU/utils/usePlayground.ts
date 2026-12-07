@@ -211,12 +211,13 @@ export function usePlayground(options?: {enabled?: boolean}) {
 
     const initSDK = async () => {
       try {
-        // Standalone & Playgama builds always run purely locally with zero external gstatic.com script fetches.
+        // Standalone & Playgama builds run purely without external Studio/Fake SDK overlays or parent postMessages.
         const useHostScript =
           (window as any).__ENABLE_EXTERNAL_PLAYGROUND_SDK__ === true;
         if (!useHostScript) {
-          const module = await import('./playground-fake');
-          (window as any).PlaygroundSDK = module.FakePlaygroundSDK;
+          bufferedSdk.markUnavailable();
+          setIsReady(true);
+          return;
         } else {
           await loadScript();
         }

@@ -19,8 +19,16 @@ export interface BridgeSnapshot {
 
 type Listener = (snapshot: BridgeSnapshot) => void;
 
-const STORAGE_KEYS = ['sheru_max_zone', 'sheru_high_score'];
-const LOCAL_STORAGE_KEY = 'sheru_bhai_save_v2';
+import {
+  ControlLayoutConfig,
+  DEFAULT_CONTROL_LAYOUT,
+  cloneControlLayout,
+  sanitizeControlLayout,
+} from '../ControlLayout';
+
+const STORAGE_KEYS = ['sheru_max_zone_v3', 'sheru_high_score_v3'];
+const LOCAL_STORAGE_KEY = 'sheru_bhai_save_v3';
+const LAYOUT_STORAGE_KEY = 'sheru_layout_v1';
 
 class SheruPlaygamaController {
   private snapshot: BridgeSnapshot = {
@@ -42,7 +50,7 @@ class SheruPlaygamaController {
 
   private getBridge(): any | null {
     if (typeof window === 'undefined') return null;
-    return (window as any).bridge ?? null;
+    return (window as any).bridge ?? (window as any).playgamaBridge ?? null;
   }
 
   private emit() {
@@ -74,8 +82,13 @@ class SheruPlaygamaController {
       }
 
       try {
+        try {
+          b.gameVersion = '2.0.0';
+        } catch {
+          // ignore read-only host wrappers
+        }
         if (!b.isInitialized) {
-          await b.initialize({configFilePath: './playgama-bridge-config.json'});
+          await b.initialize();
         }
 
         const audioEvent = b.EVENT_NAME?.AUDIO_STATE_CHANGED ?? 'audio_state_changed';
@@ -147,7 +160,7 @@ class SheruPlaygamaController {
 
   setLoadingProgress(percent: number) {
     const b = this.getBridge();
-    if (!b || typeof b.setGameLoadingProgress !== 'function') return;
+    if (!b || !b.isInitialized || typeof b.setGameLoadingProgress !== 'function') return;
     try {
       b.setGameLoadingProgress(Math.max(0, Math.min(100, Math.round(percent))));
     } catch {
@@ -230,31 +243,21 @@ class SheruPlaygamaController {
     if (state === 'opening' || state === 'opened' || state === 'loading') {
       return false;
     }
-    try {
-      this.snapshot.adShowing = true;
-      this.emit();
-      await b.advertisement.showInterstitial(placement);
-      return true;
-    } catch {
-      return false;
-    } finally {
-      this.snapshot.adShowing = false;
-      this.emit();
-    }
-  }
 
-  async showRewarded(placement = 'second_wind'): Promise<boolean> {
-    const b = this.getBridge();
-    if (!b || !b.isInitialized || !b.advertisement?.isRewardedSupported) {
-      return false;
-    }
     return new Promise<boolean>((resolve) => {
-      let rewarded = false;
+      let opened = false;
       let settled = false;
-      const evtName = b.EVENT_NAME?.REWARDED_STATE_CHANGED ?? 'rewarded_state_changed';
+      const evtName =
+        b.EVENT_NAME?.INTERSTITIAL_STATE_CHANGED ?? 'interstitial_state_changed';
+
+      let loadingTimer = 0;
+      let maxTimer = 0;
+
       const finish = (ok: boolean) => {
         if (settled) return;
         settled = true;
+        if (loadingTimer) window.clearTimeout(loadingTimer);
+        if (maxTimer) window.clearTimeout(maxTimer);
         this.snapshot.adShowing = false;
         this.emit();
         if (typeof b.advertisement.off === 'function') {
@@ -262,11 +265,101 @@ class SheruPlaygamaController {
         }
         resolve(ok);
       };
-      const onState = (state: string) => {
-        if (state === 'rewarded') rewarded = true;
-        if (state === 'closed') finish(rewarded);
-        if (state === 'failed') finish(false);
+
+      const onState = (nextState: string) => {
+        if (nextState === 'opening' || nextState === 'opened') {
+          opened = true;
+          if (loadingTimer) {
+            window.clearTimeout(loadingTimer);
+            loadingTimer = 0;
+          }
+          if (!this.snapshot.adShowing) {
+            this.snapshot.adShowing = true;
+            this.emit();
+          }
+        } else if (nextState === 'closed') {
+          finish(true);
+        } else if (nextState === 'failed') {
+          finish(false);
+        }
       };
+
+      loadingTimer = window.setTimeout(() => {
+        if (!opened) finish(false);
+      }, 4500);
+      maxTimer = window.setTimeout(() => finish(opened), 65000);
+
+      try {
+        if (typeof b.advertisement.on === 'function') {
+          b.advertisement.on(evtName, onState);
+        }
+        this.snapshot.adShowing = true;
+        this.emit();
+        b.advertisement.showInterstitial(placement);
+      } catch {
+        finish(false);
+      }
+    });
+  }
+
+  async showRewarded(placement = 'second_wind'): Promise<boolean> {
+    const b = this.getBridge();
+    if (!b || !b.isInitialized || !b.advertisement?.isRewardedSupported) {
+      return false;
+    }
+    const state = b.advertisement.rewardedState;
+    if (
+      state === 'opening' ||
+      state === 'opened' ||
+      state === 'loading' ||
+      state === 'rewarded'
+    ) {
+      return false;
+    }
+
+    return new Promise<boolean>((resolve) => {
+      let rewarded = false;
+      let opened = false;
+      let settled = false;
+      const evtName = b.EVENT_NAME?.REWARDED_STATE_CHANGED ?? 'rewarded_state_changed';
+
+      let loadingTimer = 0;
+      let maxTimer = 0;
+
+      const finish = (ok: boolean) => {
+        if (settled) return;
+        settled = true;
+        if (loadingTimer) window.clearTimeout(loadingTimer);
+        if (maxTimer) window.clearTimeout(maxTimer);
+        this.snapshot.adShowing = false;
+        this.emit();
+        if (typeof b.advertisement.off === 'function') {
+          b.advertisement.off(evtName, onState);
+        }
+        resolve(ok);
+      };
+
+      const onState = (nextState: string) => {
+        if (nextState === 'opening' || nextState === 'opened') {
+          opened = true;
+          if (loadingTimer) {
+            window.clearTimeout(loadingTimer);
+            loadingTimer = 0;
+          }
+        } else if (nextState === 'rewarded') {
+          rewarded = true;
+        } else if (nextState === 'closed') {
+          finish(rewarded);
+        } else if (nextState === 'failed') {
+          finish(false);
+        }
+      };
+
+      loadingTimer = window.setTimeout(() => {
+        if (!opened) finish(false);
+      }, 5000);
+      maxTimer = window.setTimeout(() => finish(rewarded), 90000);
+
       try {
         if (typeof b.advertisement.on === 'function') {
           b.advertisement.on(evtName, onState);
@@ -335,6 +428,54 @@ class SheruPlaygamaController {
     } catch {
       // ignore
     }
+  }
+
+  async loadControlLayout(): Promise<ControlLayoutConfig> {
+    let local = cloneControlLayout(DEFAULT_CONTROL_LAYOUT);
+    try {
+      const raw = window.localStorage.getItem(LAYOUT_STORAGE_KEY);
+      if (raw) {
+        local = sanitizeControlLayout(JSON.parse(raw));
+      }
+    } catch {
+      // ignore storage privacy blocks
+    }
+
+    const b = this.getBridge();
+    if (!b || !b.isInitialized || !b.storage?.get) return local;
+    try {
+      const vals = (await b.storage.get([LAYOUT_STORAGE_KEY], false)) as unknown[];
+      if (Array.isArray(vals) && vals[0]) {
+        const rawRemote = typeof vals[0] === 'string' ? JSON.parse(vals[0]) : vals[0];
+        const remote = sanitizeControlLayout(rawRemote);
+        if (remote.customized || !local.customized) {
+          return remote;
+        }
+      }
+    } catch {
+      // fallback to local
+    }
+    return local;
+  }
+
+  async saveControlLayout(layout: ControlLayoutConfig): Promise<ControlLayoutConfig> {
+    const clean = sanitizeControlLayout(layout);
+    const serialized = JSON.stringify(clean);
+    try {
+      window.localStorage.setItem(LAYOUT_STORAGE_KEY, serialized);
+    } catch {
+      // ignore
+    }
+
+    const b = this.getBridge();
+    if (b && b.isInitialized && b.storage?.set) {
+      try {
+        await b.storage.set([LAYOUT_STORAGE_KEY], [serialized]);
+      } catch {
+        // ignore
+      }
+    }
+    return clean;
   }
 }
 

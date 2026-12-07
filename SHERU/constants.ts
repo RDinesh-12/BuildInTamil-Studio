@@ -458,7 +458,7 @@ export const CONFIG = {
     group: 'ASSETS',
   },
   assetSpriteFrameSize: {
-    value: 512,
+    value: 256,
     type: 'number',
     label: 'Spritesheet Frame Size',
     group: 'ASSETS',

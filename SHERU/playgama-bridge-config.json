@@ -3,5 +3,40 @@
   "sendAnalyticsEvents": true,
   "game": {
     "adaptToSafeArea": true
+  },
+  "device": {
+    "supportedOrientations": ["landscape"],
+    "useBuiltInOrientationPopup": true
+  },
+  "advertisement": {
+    "initialInterstitialDelay": 0,
+    "minimumDelayBetweenInterstitial": 15,
+    "useBuiltInErrorPopup": true,
+    "interstitial": {
+      "disable": false,
+      "preloadOnStart": "retry_zone",
+      "placementFallback": "retry_zone",
+      "placements": [
+        { "id": "retry_zone" },
+        { "id": "back_to_menu" },
+        { "id": "between_runs" }
+      ]
+    },
+    "rewarded": {
+      "disable": false,
+      "preloadOnStart": "second_wind",
+      "placementFallback": "second_wind",
+      "placements": [
+        { "id": "second_wind" },
+        { "id": "supply_drop" }
+      ]
+    },
+    "banner": {
+      "disable": false,
+      "placementFallback": "menu_bottom",
+      "placements": [
+        { "id": "menu_bottom" }
+      ]
+    }
   }
 }

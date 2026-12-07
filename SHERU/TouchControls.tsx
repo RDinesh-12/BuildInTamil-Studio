@@ -130,7 +130,11 @@ export function useTouchMode(
 }
 
 const showPressed = (el: HTMLElement, pressed: boolean) => {
-  el.style.opacity = pressed ? '0.9' : '';
+  if (pressed) {
+    el.style.opacity = '0.95';
+  } else {
+    el.style.opacity = el.dataset.baseOpacity ?? '';
+  }
 };
 
 export function FloatingStick({
@@ -237,20 +241,30 @@ export function HoldButton({
   touch,
   name,
   className = '',
+  style,
+  disabled = false,
+  testId,
+  title,
   children,
 }: {
   touch: React.MutableRefObject<TouchState>;
   name: string;
   className?: string;
+  style?: React.CSSProperties;
+  disabled?: boolean;
+  testId?: string;
+  title?: string;
   children?: React.ReactNode;
 }) {
   const pointerId = useRef<number | null>(null);
-  useEffect(
-    () => () => {
+  useEffect(() => {
+    if (disabled) {
       touch.current.held[name] = false;
-    },
-    [touch, name],
-  );
+    }
+    return () => {
+      touch.current.held[name] = false;
+    };
+  }, [touch, name, disabled]);
 
   const release = (e: React.PointerEvent<HTMLButtonElement>) => {
     if (e.pointerId !== pointerId.current) return;
@@ -262,11 +276,17 @@ export function HoldButton({
   return (
     <button
       type="button"
+      disabled={disabled}
+      aria-disabled={disabled || undefined}
+      data-testid={testId}
+      title={title}
+      data-base-opacity={style?.opacity !== undefined ? String(style.opacity) : undefined}
       className={`touch-none select-none pointer-events-auto opacity-70 ${className}`}
-      style={{WebkitTouchCallout: 'none'}}
+      style={{WebkitTouchCallout: 'none', ...style}}
       onContextMenu={(e) => e.preventDefault()}
       onPointerDown={(e) => {
         e.stopPropagation();
+        if (disabled) return;
         pointerId.current = e.pointerId;
         if (e.currentTarget.isConnected) {
           try {
@@ -289,11 +309,19 @@ export function TapButton({
   touch,
   name,
   className = '',
+  style,
+  disabled = false,
+  testId,
+  title,
   children,
 }: {
   touch: React.MutableRefObject<TouchState>;
   name: string;
   className?: string;
+  style?: React.CSSProperties;
+  disabled?: boolean;
+  testId?: string;
+  title?: string;
   children?: React.ReactNode;
 }) {
   const unpress = (e: React.PointerEvent<HTMLButtonElement>) =>
@@ -302,11 +330,17 @@ export function TapButton({
   return (
     <button
       type="button"
+      disabled={disabled}
+      aria-disabled={disabled || undefined}
+      data-testid={testId}
+      title={title}
+      data-base-opacity={style?.opacity !== undefined ? String(style.opacity) : undefined}
       className={`touch-none select-none pointer-events-auto opacity-70 ${className}`}
-      style={{WebkitTouchCallout: 'none'}}
+      style={{WebkitTouchCallout: 'none', ...style}}
       onContextMenu={(e) => e.preventDefault()}
       onPointerDown={(e) => {
         e.stopPropagation();
+        if (disabled) return;
         if (e.currentTarget.isConnected) {
           try {
             e.currentTarget.setPointerCapture(e.pointerId);

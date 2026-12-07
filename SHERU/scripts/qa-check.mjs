@@ -100,8 +100,28 @@ if (fs.existsSync(distDir)) {
   if (!fs.existsSync(path.join(distDir, 'playgama-bridge-config.json'))) {
     errors.push('dist/playgama-bridge-config.json missing from dist/ root!');
   }
-  if (!fs.existsSync(path.join(distDir, 'assets', 'images', 'sheru_bhai_walk.png'))) {
-    errors.push('dist/assets/images/sheru_bhai_walk.png missing from production build!');
+  const indexHtmlPath = path.join(distDir, 'index.html');
+  const indexHtml = fs.readFileSync(indexHtmlPath, 'utf8');
+  const bridgeTagIdx = indexHtml.indexOf('playgama-bridge.js');
+  const moduleTagIdx = indexHtml.indexOf('type="module"');
+  if (bridgeTagIdx === -1 || (moduleTagIdx !== -1 && bridgeTagIdx > moduleTagIdx)) {
+    errors.push('dist/index.html must load playgama-bridge.js synchronously BEFORE app module script!');
+  }
+  if (indexHtml.includes('document.write(')) {
+    errors.push('dist/index.html contains inline document.write script; use mode: local for clean CSP compliance!');
+  }
+  const bridgeJsContent = fs.readFileSync(path.join(distDir, 'playgama-bridge.js'), 'utf8');
+  if (!bridgeJsContent.includes('2.5.1')) {
+    errors.push('dist/playgama-bridge.js is not v2.5.1! Ensure @playgama/bridge@2.5.1 is installed.');
+  }
+  const distAssetFiles = fs.existsSync(path.join(distDir, 'assets'))
+    ? fs.readdirSync(path.join(distDir, 'assets'))
+    : [];
+  if (distAssetFiles.some((f) => f.includes('playground-fake'))) {
+    errors.push('Non-Playgama studio chunk playground-fake leaked into dist/assets/!');
+  }
+  if (!fs.existsSync(path.join(distDir, 'assets', 'images', 'sheru_bhai_walk.webp'))) {
+    errors.push('dist/assets/images/sheru_bhai_walk.webp missing from production build!');
   }
   if (fs.existsSync(path.join(distDir, 'assets', 'images', 'sheru_bhai.png'))) {
     errors.push('Bundle bloat: unreferenced master sheru_bhai.png leaked into dist/assets/images/!');

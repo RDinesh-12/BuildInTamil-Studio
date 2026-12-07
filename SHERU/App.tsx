@@ -2,20 +2,25 @@
 /* eslint-disable */
 import {
   Activity,
+  Check,
   Heart,
   HelpCircle,
   Home,
+  Lock,
+  Maximize2,
   Menu,
+  Minimize2,
   Play,
   RotateCw,
   Shield,
+  SlidersHorizontal,
   Sparkles,
   Star,
   Trophy,
   Volume2,
   VolumeX,
 } from 'lucide-react';
-import React, {useCallback, useEffect, useRef, useState} from 'react';
+import React, {useCallback, useEffect, useId, useRef, useState} from 'react';
 import {getConfig} from './constants';
 import {
   BossZoneDef,
@@ -55,6 +60,22 @@ import {
   getLaserPhase,
 } from './WorldLayers';
 import {BridgeSnapshot, playgamaBridge} from './utils/playgamaBridge';
+import {
+  DodgeIcon,
+  FirearmIcon,
+  GunId,
+  JumpIcon,
+  KnifeIcon,
+  SwordIcon,
+} from './ActionIcons';
+import {
+  ControlLayoutConfig,
+  DEFAULT_CONTROL_LAYOUT,
+  cloneControlLayout,
+  getSlotContainerStyle,
+  getViewportCompactScale,
+} from './ControlLayout';
+import {LayoutCustomizerOverlay} from './LayoutCustomizerOverlay';
 import {
   SpriteActionConfig,
   SpriteAnimationState,
@@ -96,92 +117,130 @@ const BGM_STREET_URL = 'assets/audio/bgm_street_action.mp3';
 const BGM_BOSS_URL = 'assets/audio/bgm_boss_showdown.mp3';
 
 const ASSETS_MANIFEST: Record<string, string> = {
-  bg_neon_market: 'assets/images/bg_neon_market.png',
-  bg_metro_construction: 'assets/images/bg_metro_construction.png',
-  bg_subway_docks: 'assets/images/bg_subway_docks.png',
-  bg_kaal_penthouse: 'assets/images/bg_kaal_penthouse.png',
-  wooden_crate: 'assets/images/wooden_crate.png',
-  chai_shake: 'assets/images/chai_shake.png',
-  ammo_box: 'assets/images/ammo_box.png',
-  weapon_pickup: 'assets/images/weapon_pickup.png',
+  bg_neon_market: 'assets/images/bg_neon_market.webp',
+  bg_metro_construction: 'assets/images/bg_metro_construction.webp',
+  bg_subway_docks: 'assets/images/bg_subway_docks.webp',
+  bg_kaal_penthouse: 'assets/images/bg_kaal_penthouse.webp',
+  wooden_crate: 'assets/images/wooden_crate.webp',
+  chai_shake: 'assets/images/chai_shake.webp',
+  ammo_box: 'assets/images/ammo_box.webp',
+  weapon_pickup: 'assets/images/weapon_pickup.webp',
   // Sheru Bhai
-  sheru_bhai_idle: 'assets/images/sheru_bhai_idle.png',
-  sheru_bhai_walk: 'assets/images/sheru_bhai_walk.png',
-  sheru_bhai_run: 'assets/images/sheru_bhai_run.png',
-  sheru_bhai_jump: 'assets/images/sheru_bhai_jump.png',
-  sheru_bhai_attack: 'assets/images/sheru_bhai_attack.png',
-  sheru_bhai_sword_attack: 'assets/images/sheru_bhai_sword_attack.png',
-  sheru_bhai_knife_attack: 'assets/images/sheru_bhai_knife_attack.png',
-  sheru_bhai_aerial_sword: 'assets/images/sheru_bhai_aerial_sword.png',
-  sheru_bhai_ground_slide: 'assets/images/sheru_bhai_ground_slide.png',
-  sheru_bhai_dodge_roll: 'assets/images/sheru_bhai_dodge_roll.png',
-  sheru_bhai_climb_wall: 'assets/images/sheru_bhai_climb_wall.png',
-  sheru_bhai_hurt: 'assets/images/sheru_bhai_hurt.png',
-  sheru_bhai_shoot_pistol: 'assets/images/sheru_bhai_shoot_pistol.png',
-  sheru_bhai_shoot_smg: 'assets/images/sheru_bhai_shoot_smg.png',
-  sheru_bhai_shoot_shotgun: 'assets/images/sheru_bhai_shoot_shotgun.png',
-  sheru_bhai_shoot_rifle: 'assets/images/sheru_bhai_shoot_rifle.png',
+  sheru_bhai_idle: 'assets/images/sheru_bhai_idle.webp',
+  sheru_bhai_walk: 'assets/images/sheru_bhai_walk.webp',
+  sheru_bhai_run: 'assets/images/sheru_bhai_run.webp',
+  sheru_bhai_jump: 'assets/images/sheru_bhai_jump.webp',
+  sheru_bhai_attack: 'assets/images/sheru_bhai_attack.webp',
+  sheru_bhai_sword_attack: 'assets/images/sheru_bhai_sword_attack.webp',
+  sheru_bhai_knife_attack: 'assets/images/sheru_bhai_knife_attack.webp',
+  sheru_bhai_aerial_sword: 'assets/images/sheru_bhai_aerial_sword.webp',
+  sheru_bhai_ground_slide: 'assets/images/sheru_bhai_ground_slide.webp',
+  sheru_bhai_dodge_roll: 'assets/images/sheru_bhai_dodge_roll.webp',
+  sheru_bhai_climb_wall: 'assets/images/sheru_bhai_climb_wall.webp',
+  sheru_bhai_hurt: 'assets/images/sheru_bhai_hurt.webp',
+  sheru_bhai_shoot_pistol: 'assets/images/sheru_bhai_shoot_pistol.webp',
+  sheru_bhai_shoot_smg: 'assets/images/sheru_bhai_shoot_smg.webp',
+  sheru_bhai_shoot_shotgun: 'assets/images/sheru_bhai_shoot_shotgun.webp',
+  sheru_bhai_shoot_rifle: 'assets/images/sheru_bhai_shoot_rifle.webp',
   // Rani
-  rani_idle: 'assets/images/rani_idle.png',
-  rani_walk: 'assets/images/rani_walk.png',
-  rani_jump: 'assets/images/rani_jump.png',
+  rani_idle: 'assets/images/rani_idle.webp',
+  rani_walk: 'assets/images/rani_walk.webp',
+  rani_jump: 'assets/images/rani_jump.webp',
   // Street Brawler
-  street_brawler_idle: 'assets/images/street_brawler_idle.png',
-  street_brawler_walk: 'assets/images/street_brawler_walk.png',
-  street_brawler_attack: 'assets/images/street_brawler_attack.png',
-  street_brawler_hurt: 'assets/images/street_brawler_hurt.png',
-  street_brawler_death: 'assets/images/street_brawler_death.png',
+  street_brawler_idle: 'assets/images/street_brawler_idle.webp',
+  street_brawler_walk: 'assets/images/street_brawler_walk.webp',
+  street_brawler_attack: 'assets/images/street_brawler_attack.webp',
+  street_brawler_hurt: 'assets/images/street_brawler_hurt.webp',
+  street_brawler_death: 'assets/images/street_brawler_death.webp',
   // Neon Gunner
-  neon_gunner_idle: 'assets/images/neon_gunner_idle.png',
-  neon_gunner_walk: 'assets/images/neon_gunner_walk.png',
-  neon_gunner_shoot: 'assets/images/neon_gunner_shoot.png',
-  neon_gunner_hurt: 'assets/images/neon_gunner_hurt.png',
-  neon_gunner_death: 'assets/images/neon_gunner_death.png',
+  neon_gunner_idle: 'assets/images/neon_gunner_idle.webp',
+  neon_gunner_walk: 'assets/images/neon_gunner_walk.webp',
+  neon_gunner_shoot: 'assets/images/neon_gunner_shoot.webp',
+  neon_gunner_hurt: 'assets/images/neon_gunner_hurt.webp',
+  neon_gunner_death: 'assets/images/neon_gunner_death.webp',
   // Roof Ninja
-  roof_ninja_idle: 'assets/images/roof_ninja_idle.png',
-  roof_ninja_run: 'assets/images/roof_ninja_run.png',
-  roof_ninja_jump: 'assets/images/roof_ninja_jump.png',
-  roof_ninja_sword_attack: 'assets/images/roof_ninja_sword_attack.png',
-  roof_ninja_hurt: 'assets/images/roof_ninja_hurt.png',
-  roof_ninja_death: 'assets/images/roof_ninja_death.png',
+  roof_ninja_idle: 'assets/images/roof_ninja_idle.webp',
+  roof_ninja_run: 'assets/images/roof_ninja_run.webp',
+  roof_ninja_jump: 'assets/images/roof_ninja_jump.webp',
+  roof_ninja_sword_attack: 'assets/images/roof_ninja_sword_attack.webp',
+  roof_ninja_hurt: 'assets/images/roof_ninja_hurt.webp',
+  roof_ninja_death: 'assets/images/roof_ninja_death.webp',
   // Heavy Riot Enforcer
-  riot_enforcer_idle: 'assets/images/riot_enforcer_idle.png',
-  riot_enforcer_walk: 'assets/images/riot_enforcer_walk.png',
-  riot_enforcer_attack: 'assets/images/riot_enforcer_attack.png',
-  riot_enforcer_hurt: 'assets/images/riot_enforcer_hurt.png',
-  riot_enforcer_death: 'assets/images/riot_enforcer_death.png',
+  riot_enforcer_idle: 'assets/images/riot_enforcer_idle.webp',
+  riot_enforcer_walk: 'assets/images/riot_enforcer_walk.webp',
+  riot_enforcer_attack: 'assets/images/riot_enforcer_attack.webp',
+  riot_enforcer_hurt: 'assets/images/riot_enforcer_hurt.webp',
+  riot_enforcer_death: 'assets/images/riot_enforcer_death.webp',
   // Kala Cheetah
-  kala_cheetah_idle: 'assets/images/kala_cheetah_idle.png',
-  kala_cheetah_run: 'assets/images/kala_cheetah_run.png',
-  kala_cheetah_jump: 'assets/images/kala_cheetah_jump.png',
-  kala_cheetah_attack: 'assets/images/kala_cheetah_attack.png',
-  kala_cheetah_hurt: 'assets/images/kala_cheetah_hurt.png',
-  kala_cheetah_death: 'assets/images/kala_cheetah_death.png',
+  kala_cheetah_idle: 'assets/images/kala_cheetah_idle.webp',
+  kala_cheetah_run: 'assets/images/kala_cheetah_run.webp',
+  kala_cheetah_jump: 'assets/images/kala_cheetah_jump.webp',
+  kala_cheetah_attack: 'assets/images/kala_cheetah_attack.webp',
+  kala_cheetah_hurt: 'assets/images/kala_cheetah_hurt.webp',
+  kala_cheetah_death: 'assets/images/kala_cheetah_death.webp',
   // Iron Rhino
-  iron_rhino_idle: 'assets/images/iron_rhino_idle.png',
-  iron_rhino_walk: 'assets/images/iron_rhino_walk.png',
-  iron_rhino_run: 'assets/images/iron_rhino_run.png',
-  iron_rhino_attack: 'assets/images/iron_rhino_attack.png',
-  iron_rhino_hurt: 'assets/images/iron_rhino_hurt.png',
-  iron_rhino_death: 'assets/images/iron_rhino_death.png',
+  iron_rhino_idle: 'assets/images/iron_rhino_idle.webp',
+  iron_rhino_walk: 'assets/images/iron_rhino_walk.webp',
+  iron_rhino_run: 'assets/images/iron_rhino_run.webp',
+  iron_rhino_attack: 'assets/images/iron_rhino_attack.webp',
+  iron_rhino_hurt: 'assets/images/iron_rhino_hurt.webp',
+  iron_rhino_death: 'assets/images/iron_rhino_death.webp',
   // Viper Queen
-  viper_queen_idle: 'assets/images/viper_queen_idle.png',
-  viper_queen_walk: 'assets/images/viper_queen_walk.png',
-  viper_queen_attack: 'assets/images/viper_queen_attack.png',
-  viper_queen_shoot: 'assets/images/viper_queen_shoot.png',
-  viper_queen_hurt: 'assets/images/viper_queen_hurt.png',
-  viper_queen_death: 'assets/images/viper_queen_death.png',
+  viper_queen_idle: 'assets/images/viper_queen_idle.webp',
+  viper_queen_walk: 'assets/images/viper_queen_walk.webp',
+  viper_queen_attack: 'assets/images/viper_queen_attack.webp',
+  viper_queen_shoot: 'assets/images/viper_queen_shoot.webp',
+  viper_queen_hurt: 'assets/images/viper_queen_hurt.webp',
+  viper_queen_death: 'assets/images/viper_queen_death.webp',
   // Don Kaal
-  don_kaal_idle: 'assets/images/don_kaal_idle.png',
-  don_kaal_run: 'assets/images/don_kaal_run.png',
-  don_kaal_jump: 'assets/images/don_kaal_jump.png',
-  don_kaal_sword_attack: 'assets/images/don_kaal_sword_attack.png',
-  don_kaal_shoot: 'assets/images/don_kaal_shoot.png',
-  don_kaal_hurt: 'assets/images/don_kaal_hurt.png',
-  don_kaal_death: 'assets/images/don_kaal_death.png',
+  don_kaal_idle: 'assets/images/don_kaal_idle.webp',
+  don_kaal_run: 'assets/images/don_kaal_run.webp',
+  don_kaal_jump: 'assets/images/don_kaal_jump.webp',
+  don_kaal_sword_attack: 'assets/images/don_kaal_sword_attack.webp',
+  don_kaal_shoot: 'assets/images/don_kaal_shoot.webp',
+  don_kaal_hurt: 'assets/images/don_kaal_hurt.webp',
+  don_kaal_death: 'assets/images/don_kaal_death.webp',
 };
 
-const SPRITE_FRAME = 512;
+// Zones 2-8 exclusive sprites & backdrops deferred until play or post-startup so initial boot stays tiny (< 8 MB)
+const LATE_ZONE_ASSET_KEYS = new Set<string>([
+  'bg_metro_construction',
+  'bg_subway_docks',
+  'bg_kaal_penthouse',
+  'riot_enforcer_idle',
+  'riot_enforcer_walk',
+  'riot_enforcer_attack',
+  'riot_enforcer_hurt',
+  'riot_enforcer_death',
+  'iron_rhino_idle',
+  'iron_rhino_walk',
+  'iron_rhino_run',
+  'iron_rhino_attack',
+  'iron_rhino_hurt',
+  'iron_rhino_death',
+  'viper_queen_idle',
+  'viper_queen_walk',
+  'viper_queen_attack',
+  'viper_queen_shoot',
+  'viper_queen_hurt',
+  'viper_queen_death',
+  'don_kaal_run',
+  'don_kaal_jump',
+  'don_kaal_sword_attack',
+  'don_kaal_shoot',
+  'don_kaal_hurt',
+  'don_kaal_death',
+]);
+
+const CORE_ASSETS_MANIFEST: Record<string, string> = Object.fromEntries(
+  Object.entries(ASSETS_MANIFEST).filter(([k]) => !LATE_ZONE_ASSET_KEYS.has(k)),
+);
+
+const LATE_ASSETS_MANIFEST: Record<string, string> = Object.fromEntries(
+  Object.entries(ASSETS_MANIFEST).filter(([k]) => LATE_ZONE_ASSET_KEYS.has(k)),
+);
+
+const SPRITE_FRAME = 256;
 
 const SHERU_SPRITE_CONFIGS: Record<string, SpriteActionConfig> = {
   IDLE: {imageUrl: 'sheru_bhai_idle', totalFrames: 16, startFrame: 8, endFrame: 15, frameWidth: SPRITE_FRAME, frameHeight: SPRITE_FRAME, fps: 7, footOffsetY: 5},
@@ -224,67 +283,67 @@ const RANI_SPRITE_CONFIGS: Record<string, SpriteActionConfig> = {
 
 const ENEMY_SPRITE_CONFIGS: Record<string, Record<string, SpriteActionConfig>> = {
   street_brawler: {
-    IDLE: {imageUrl: 'street_brawler_idle', totalFrames: 16, startFrame: 8, endFrame: 15, frameWidth: 512, frameHeight: 512, fps: 7, footOffsetY: 5},
-    WALK: {imageUrl: 'street_brawler_walk', totalFrames: 16, startFrame: 0, endFrame: 15, frameWidth: 512, frameHeight: 512, fps: 10, footOffsetY: 5},
-    ATTACK: {imageUrl: 'street_brawler_attack', totalFrames: 16, startFrame: 1, endFrame: 12, frameWidth: 512, frameHeight: 512, fps: 18, footOffsetY: 5},
-    HURT: {imageUrl: 'street_brawler_hurt', totalFrames: 16, startFrame: 0, endFrame: 15, frameWidth: 512, frameHeight: 512, fps: 12, loop: false, footOffsetY: 5},
-    DEATH: {imageUrl: 'street_brawler_death', totalFrames: 16, startFrame: 1, endFrame: 15, frameWidth: 512, frameHeight: 512, fps: 14, loop: false, footOffsetY: 5},
+    IDLE: {imageUrl: 'street_brawler_idle', totalFrames: 16, startFrame: 8, endFrame: 15, frameWidth: SPRITE_FRAME, frameHeight: SPRITE_FRAME, fps: 7, footOffsetY: 5},
+    WALK: {imageUrl: 'street_brawler_walk', totalFrames: 16, startFrame: 0, endFrame: 15, frameWidth: SPRITE_FRAME, frameHeight: SPRITE_FRAME, fps: 10, footOffsetY: 5},
+    ATTACK: {imageUrl: 'street_brawler_attack', totalFrames: 16, startFrame: 1, endFrame: 12, frameWidth: SPRITE_FRAME, frameHeight: SPRITE_FRAME, fps: 18, footOffsetY: 5},
+    HURT: {imageUrl: 'street_brawler_hurt', totalFrames: 16, startFrame: 0, endFrame: 15, frameWidth: SPRITE_FRAME, frameHeight: SPRITE_FRAME, fps: 12, loop: false, footOffsetY: 5},
+    DEATH: {imageUrl: 'street_brawler_death', totalFrames: 16, startFrame: 1, endFrame: 15, frameWidth: SPRITE_FRAME, frameHeight: SPRITE_FRAME, fps: 14, loop: false, footOffsetY: 5},
   },
   neon_gunner: {
-    IDLE: {imageUrl: 'neon_gunner_idle', totalFrames: 16, startFrame: 0, endFrame: 15, frameWidth: 512, frameHeight: 512, fps: 8, footOffsetY: 5},
-    WALK: {imageUrl: 'neon_gunner_walk', totalFrames: 16, startFrame: 0, endFrame: 15, frameWidth: 512, frameHeight: 512, fps: 10, footOffsetY: 5},
-    SHOOT: {imageUrl: 'neon_gunner_shoot', totalFrames: 16, startFrame: 3, endFrame: 15, frameWidth: 512, frameHeight: 512, fps: 20, footOffsetY: 5},
-    HURT: {imageUrl: 'neon_gunner_hurt', totalFrames: 16, startFrame: 0, endFrame: 15, frameWidth: 512, frameHeight: 512, fps: 12, loop: false, footOffsetY: 5},
-    DEATH: {imageUrl: 'neon_gunner_death', totalFrames: 16, startFrame: 0, endFrame: 15, frameWidth: 512, frameHeight: 512, fps: 14, loop: false, footOffsetY: 5},
+    IDLE: {imageUrl: 'neon_gunner_idle', totalFrames: 16, startFrame: 0, endFrame: 15, frameWidth: SPRITE_FRAME, frameHeight: SPRITE_FRAME, fps: 8, footOffsetY: 5},
+    WALK: {imageUrl: 'neon_gunner_walk', totalFrames: 16, startFrame: 0, endFrame: 15, frameWidth: SPRITE_FRAME, frameHeight: SPRITE_FRAME, fps: 10, footOffsetY: 5},
+    SHOOT: {imageUrl: 'neon_gunner_shoot', totalFrames: 16, startFrame: 3, endFrame: 15, frameWidth: SPRITE_FRAME, frameHeight: SPRITE_FRAME, fps: 20, footOffsetY: 5},
+    HURT: {imageUrl: 'neon_gunner_hurt', totalFrames: 16, startFrame: 0, endFrame: 15, frameWidth: SPRITE_FRAME, frameHeight: SPRITE_FRAME, fps: 12, loop: false, footOffsetY: 5},
+    DEATH: {imageUrl: 'neon_gunner_death', totalFrames: 16, startFrame: 0, endFrame: 15, frameWidth: SPRITE_FRAME, frameHeight: SPRITE_FRAME, fps: 14, loop: false, footOffsetY: 5},
   },
   roof_ninja: {
-    IDLE: {imageUrl: 'roof_ninja_idle', totalFrames: 16, startFrame: 0, endFrame: 15, frameWidth: 512, frameHeight: 512, fps: 8, footOffsetY: 5},
-    RUN: {imageUrl: 'roof_ninja_run', totalFrames: 16, startFrame: 0, endFrame: 15, frameWidth: 512, frameHeight: 512, fps: 16, footOffsetY: 5},
-    JUMP: {imageUrl: 'roof_ninja_jump', totalFrames: 16, startFrame: 0, endFrame: 15, frameWidth: 512, frameHeight: 512, fps: 16, footOffsetY: 5},
-    SWORD_ATTACK: {imageUrl: 'roof_ninja_sword_attack', totalFrames: 16, startFrame: 2, endFrame: 13, frameWidth: 512, frameHeight: 512, fps: 20, footOffsetY: 5},
-    HURT: {imageUrl: 'roof_ninja_hurt', totalFrames: 16, startFrame: 0, endFrame: 15, frameWidth: 512, frameHeight: 512, fps: 12, loop: false, footOffsetY: 5},
-    DEATH: {imageUrl: 'roof_ninja_death', totalFrames: 16, startFrame: 0, endFrame: 15, frameWidth: 512, frameHeight: 512, fps: 16, loop: false, footOffsetY: 5},
+    IDLE: {imageUrl: 'roof_ninja_idle', totalFrames: 16, startFrame: 0, endFrame: 15, frameWidth: SPRITE_FRAME, frameHeight: SPRITE_FRAME, fps: 8, footOffsetY: 5},
+    RUN: {imageUrl: 'roof_ninja_run', totalFrames: 16, startFrame: 0, endFrame: 15, frameWidth: SPRITE_FRAME, frameHeight: SPRITE_FRAME, fps: 16, footOffsetY: 5},
+    JUMP: {imageUrl: 'roof_ninja_jump', totalFrames: 16, startFrame: 0, endFrame: 15, frameWidth: SPRITE_FRAME, frameHeight: SPRITE_FRAME, fps: 16, footOffsetY: 5},
+    SWORD_ATTACK: {imageUrl: 'roof_ninja_sword_attack', totalFrames: 16, startFrame: 2, endFrame: 13, frameWidth: SPRITE_FRAME, frameHeight: SPRITE_FRAME, fps: 20, footOffsetY: 5},
+    HURT: {imageUrl: 'roof_ninja_hurt', totalFrames: 16, startFrame: 0, endFrame: 15, frameWidth: SPRITE_FRAME, frameHeight: SPRITE_FRAME, fps: 12, loop: false, footOffsetY: 5},
+    DEATH: {imageUrl: 'roof_ninja_death', totalFrames: 16, startFrame: 0, endFrame: 15, frameWidth: SPRITE_FRAME, frameHeight: SPRITE_FRAME, fps: 16, loop: false, footOffsetY: 5},
   },
   heavy_riot_enforcer: {
-    IDLE: {imageUrl: 'riot_enforcer_idle', totalFrames: 16, startFrame: 0, endFrame: 15, frameWidth: 512, frameHeight: 512, fps: 8, footOffsetY: 5},
-    WALK: {imageUrl: 'riot_enforcer_walk', totalFrames: 16, startFrame: 0, endFrame: 15, frameWidth: 512, frameHeight: 512, fps: 10, footOffsetY: 5},
-    ATTACK: {imageUrl: 'riot_enforcer_attack', totalFrames: 16, startFrame: 0, endFrame: 15, frameWidth: 512, frameHeight: 512, fps: 18, footOffsetY: 5},
-    HURT: {imageUrl: 'riot_enforcer_hurt', totalFrames: 16, startFrame: 0, endFrame: 15, frameWidth: 512, frameHeight: 512, fps: 12, loop: false, footOffsetY: 5},
-    DEATH: {imageUrl: 'riot_enforcer_death', totalFrames: 16, startFrame: 0, endFrame: 15, frameWidth: 512, frameHeight: 512, fps: 16, loop: false, footOffsetY: 5},
+    IDLE: {imageUrl: 'riot_enforcer_idle', totalFrames: 16, startFrame: 0, endFrame: 15, frameWidth: SPRITE_FRAME, frameHeight: SPRITE_FRAME, fps: 8, footOffsetY: 5},
+    WALK: {imageUrl: 'riot_enforcer_walk', totalFrames: 16, startFrame: 0, endFrame: 15, frameWidth: SPRITE_FRAME, frameHeight: SPRITE_FRAME, fps: 10, footOffsetY: 5},
+    ATTACK: {imageUrl: 'riot_enforcer_attack', totalFrames: 16, startFrame: 0, endFrame: 15, frameWidth: SPRITE_FRAME, frameHeight: SPRITE_FRAME, fps: 18, footOffsetY: 5},
+    HURT: {imageUrl: 'riot_enforcer_hurt', totalFrames: 16, startFrame: 0, endFrame: 15, frameWidth: SPRITE_FRAME, frameHeight: SPRITE_FRAME, fps: 12, loop: false, footOffsetY: 5},
+    DEATH: {imageUrl: 'riot_enforcer_death', totalFrames: 16, startFrame: 0, endFrame: 15, frameWidth: SPRITE_FRAME, frameHeight: SPRITE_FRAME, fps: 16, loop: false, footOffsetY: 5},
   },
   kala_cheetah: {
-    IDLE: {imageUrl: 'kala_cheetah_idle', totalFrames: 16, startFrame: 0, endFrame: 15, frameWidth: 512, frameHeight: 512, fps: 9, footOffsetY: 5},
-    RUN: {imageUrl: 'kala_cheetah_run', totalFrames: 16, startFrame: 0, endFrame: 15, frameWidth: 512, frameHeight: 512, fps: 17, footOffsetY: 5},
-    JUMP: {imageUrl: 'kala_cheetah_jump', totalFrames: 16, startFrame: 0, endFrame: 15, frameWidth: 512, frameHeight: 512, fps: 16, footOffsetY: 5},
-    SWORD_ATTACK: {imageUrl: 'kala_cheetah_attack', totalFrames: 16, startFrame: 2, endFrame: 13, frameWidth: 512, frameHeight: 512, fps: 22, footOffsetY: 5},
-    HURT: {imageUrl: 'kala_cheetah_hurt', totalFrames: 16, startFrame: 0, endFrame: 15, frameWidth: 512, frameHeight: 512, fps: 12, loop: false, footOffsetY: 5},
-    DEATH: {imageUrl: 'kala_cheetah_death', totalFrames: 16, startFrame: 0, endFrame: 15, frameWidth: 512, frameHeight: 512, fps: 16, loop: false, footOffsetY: 5},
+    IDLE: {imageUrl: 'kala_cheetah_idle', totalFrames: 16, startFrame: 0, endFrame: 15, frameWidth: SPRITE_FRAME, frameHeight: SPRITE_FRAME, fps: 9, footOffsetY: 5},
+    RUN: {imageUrl: 'kala_cheetah_run', totalFrames: 16, startFrame: 0, endFrame: 15, frameWidth: SPRITE_FRAME, frameHeight: SPRITE_FRAME, fps: 17, footOffsetY: 5},
+    JUMP: {imageUrl: 'kala_cheetah_jump', totalFrames: 16, startFrame: 0, endFrame: 15, frameWidth: SPRITE_FRAME, frameHeight: SPRITE_FRAME, fps: 16, footOffsetY: 5},
+    SWORD_ATTACK: {imageUrl: 'kala_cheetah_attack', totalFrames: 16, startFrame: 2, endFrame: 13, frameWidth: SPRITE_FRAME, frameHeight: SPRITE_FRAME, fps: 22, footOffsetY: 5},
+    HURT: {imageUrl: 'kala_cheetah_hurt', totalFrames: 16, startFrame: 0, endFrame: 15, frameWidth: SPRITE_FRAME, frameHeight: SPRITE_FRAME, fps: 12, loop: false, footOffsetY: 5},
+    DEATH: {imageUrl: 'kala_cheetah_death', totalFrames: 16, startFrame: 0, endFrame: 15, frameWidth: SPRITE_FRAME, frameHeight: SPRITE_FRAME, fps: 16, loop: false, footOffsetY: 5},
   },
   iron_rhino: {
-    IDLE: {imageUrl: 'iron_rhino_idle', totalFrames: 16, startFrame: 0, endFrame: 15, frameWidth: 512, frameHeight: 512, fps: 8, footOffsetY: 5},
-    WALK: {imageUrl: 'iron_rhino_walk', totalFrames: 16, startFrame: 0, endFrame: 15, frameWidth: 512, frameHeight: 512, fps: 10, footOffsetY: 5},
-    RUN: {imageUrl: 'iron_rhino_run', totalFrames: 16, startFrame: 0, endFrame: 15, frameWidth: 512, frameHeight: 512, fps: 16, footOffsetY: 5},
-    ATTACK: {imageUrl: 'iron_rhino_attack', totalFrames: 16, startFrame: 5, endFrame: 15, frameWidth: 512, frameHeight: 512, fps: 18, footOffsetY: 5},
-    HURT: {imageUrl: 'iron_rhino_hurt', totalFrames: 16, startFrame: 10, endFrame: 11, frameWidth: 512, frameHeight: 512, fps: 8, loop: false, footOffsetY: 5},
-    DEATH: {imageUrl: 'iron_rhino_death', totalFrames: 16, startFrame: 0, endFrame: 15, frameWidth: 512, frameHeight: 512, fps: 16, loop: false, footOffsetY: 5},
+    IDLE: {imageUrl: 'iron_rhino_idle', totalFrames: 16, startFrame: 0, endFrame: 15, frameWidth: SPRITE_FRAME, frameHeight: SPRITE_FRAME, fps: 8, footOffsetY: 5},
+    WALK: {imageUrl: 'iron_rhino_walk', totalFrames: 16, startFrame: 0, endFrame: 15, frameWidth: SPRITE_FRAME, frameHeight: SPRITE_FRAME, fps: 10, footOffsetY: 5},
+    RUN: {imageUrl: 'iron_rhino_run', totalFrames: 16, startFrame: 0, endFrame: 15, frameWidth: SPRITE_FRAME, frameHeight: SPRITE_FRAME, fps: 16, footOffsetY: 5},
+    ATTACK: {imageUrl: 'iron_rhino_attack', totalFrames: 16, startFrame: 5, endFrame: 15, frameWidth: SPRITE_FRAME, frameHeight: SPRITE_FRAME, fps: 18, footOffsetY: 5},
+    HURT: {imageUrl: 'iron_rhino_hurt', totalFrames: 16, startFrame: 10, endFrame: 11, frameWidth: SPRITE_FRAME, frameHeight: SPRITE_FRAME, fps: 8, loop: false, footOffsetY: 5},
+    DEATH: {imageUrl: 'iron_rhino_death', totalFrames: 16, startFrame: 0, endFrame: 15, frameWidth: SPRITE_FRAME, frameHeight: SPRITE_FRAME, fps: 16, loop: false, footOffsetY: 5},
   },
   viper_queen: {
-    IDLE: {imageUrl: 'viper_queen_idle', totalFrames: 16, startFrame: 3, endFrame: 7, frameWidth: 512, frameHeight: 512, fps: 6, footOffsetY: 5},
-    WALK: {imageUrl: 'viper_queen_walk', totalFrames: 16, startFrame: 0, endFrame: 15, frameWidth: 512, frameHeight: 512, fps: 10, footOffsetY: 5},
-    ATTACK: {imageUrl: 'viper_queen_attack', totalFrames: 16, startFrame: 0, endFrame: 15, frameWidth: 512, frameHeight: 512, fps: 18, footOffsetY: 5},
-    SHOOT: {imageUrl: 'viper_queen_shoot', totalFrames: 16, startFrame: 1, endFrame: 15, frameWidth: 512, frameHeight: 512, fps: 18, footOffsetY: 5},
-    HURT: {imageUrl: 'viper_queen_hurt', totalFrames: 16, startFrame: 1, endFrame: 6, frameWidth: 512, frameHeight: 512, fps: 14, loop: false, footOffsetY: 5},
-    DEATH: {imageUrl: 'viper_queen_death', totalFrames: 16, startFrame: 0, endFrame: 15, frameWidth: 512, frameHeight: 512, fps: 16, loop: false, footOffsetY: 5},
+    IDLE: {imageUrl: 'viper_queen_idle', totalFrames: 16, startFrame: 3, endFrame: 7, frameWidth: SPRITE_FRAME, frameHeight: SPRITE_FRAME, fps: 6, footOffsetY: 5},
+    WALK: {imageUrl: 'viper_queen_walk', totalFrames: 16, startFrame: 0, endFrame: 15, frameWidth: SPRITE_FRAME, frameHeight: SPRITE_FRAME, fps: 10, footOffsetY: 5},
+    ATTACK: {imageUrl: 'viper_queen_attack', totalFrames: 16, startFrame: 0, endFrame: 15, frameWidth: SPRITE_FRAME, frameHeight: SPRITE_FRAME, fps: 18, footOffsetY: 5},
+    SHOOT: {imageUrl: 'viper_queen_shoot', totalFrames: 16, startFrame: 1, endFrame: 15, frameWidth: SPRITE_FRAME, frameHeight: SPRITE_FRAME, fps: 18, footOffsetY: 5},
+    HURT: {imageUrl: 'viper_queen_hurt', totalFrames: 16, startFrame: 1, endFrame: 6, frameWidth: SPRITE_FRAME, frameHeight: SPRITE_FRAME, fps: 14, loop: false, footOffsetY: 5},
+    DEATH: {imageUrl: 'viper_queen_death', totalFrames: 16, startFrame: 0, endFrame: 15, frameWidth: SPRITE_FRAME, frameHeight: SPRITE_FRAME, fps: 16, loop: false, footOffsetY: 5},
   },
   don_kaal: {
-    IDLE: {imageUrl: 'don_kaal_idle', totalFrames: 16, startFrame: 0, endFrame: 9, frameWidth: 512, frameHeight: 512, fps: 8, footOffsetY: 5},
-    GUARD: {imageUrl: 'don_kaal_idle', totalFrames: 16, startFrame: 10, endFrame: 15, frameWidth: 512, frameHeight: 512, fps: 10, footOffsetY: 5},
-    RUN: {imageUrl: 'don_kaal_run', totalFrames: 16, startFrame: 0, endFrame: 15, frameWidth: 512, frameHeight: 512, fps: 16, footOffsetY: 5},
-    JUMP: {imageUrl: 'don_kaal_jump', totalFrames: 16, startFrame: 1, endFrame: 14, frameWidth: 512, frameHeight: 512, fps: 16, footOffsetY: 5},
-    SWORD_ATTACK: {imageUrl: 'don_kaal_sword_attack', totalFrames: 16, startFrame: 3, endFrame: 11, frameWidth: 512, frameHeight: 512, fps: 20, footOffsetY: 5},
-    SHOOT: {imageUrl: 'don_kaal_shoot', totalFrames: 16, startFrame: 1, endFrame: 15, frameWidth: 512, frameHeight: 512, fps: 20, footOffsetY: 5},
-    HURT: {imageUrl: 'don_kaal_hurt', totalFrames: 16, startFrame: 1, endFrame: 15, frameWidth: 512, frameHeight: 512, fps: 12, loop: false, footOffsetY: 5},
-    DEATH: {imageUrl: 'don_kaal_death', totalFrames: 16, startFrame: 0, endFrame: 15, frameWidth: 512, frameHeight: 512, fps: 10, loop: false, footOffsetY: 5},
+    IDLE: {imageUrl: 'don_kaal_idle', totalFrames: 16, startFrame: 0, endFrame: 9, frameWidth: SPRITE_FRAME, frameHeight: SPRITE_FRAME, fps: 8, footOffsetY: 5},
+    GUARD: {imageUrl: 'don_kaal_idle', totalFrames: 16, startFrame: 10, endFrame: 15, frameWidth: SPRITE_FRAME, frameHeight: SPRITE_FRAME, fps: 10, footOffsetY: 5},
+    RUN: {imageUrl: 'don_kaal_run', totalFrames: 16, startFrame: 0, endFrame: 15, frameWidth: SPRITE_FRAME, frameHeight: SPRITE_FRAME, fps: 16, footOffsetY: 5},
+    JUMP: {imageUrl: 'don_kaal_jump', totalFrames: 16, startFrame: 1, endFrame: 14, frameWidth: SPRITE_FRAME, frameHeight: SPRITE_FRAME, fps: 16, footOffsetY: 5},
+    SWORD_ATTACK: {imageUrl: 'don_kaal_sword_attack', totalFrames: 16, startFrame: 3, endFrame: 11, frameWidth: SPRITE_FRAME, frameHeight: SPRITE_FRAME, fps: 20, footOffsetY: 5},
+    SHOOT: {imageUrl: 'don_kaal_shoot', totalFrames: 16, startFrame: 1, endFrame: 15, frameWidth: SPRITE_FRAME, frameHeight: SPRITE_FRAME, fps: 20, footOffsetY: 5},
+    HURT: {imageUrl: 'don_kaal_hurt', totalFrames: 16, startFrame: 1, endFrame: 15, frameWidth: SPRITE_FRAME, frameHeight: SPRITE_FRAME, fps: 12, loop: false, footOffsetY: 5},
+    DEATH: {imageUrl: 'don_kaal_death', totalFrames: 16, startFrame: 0, endFrame: 15, frameWidth: SPRITE_FRAME, frameHeight: SPRITE_FRAME, fps: 10, loop: false, footOffsetY: 5},
   },
 };
 
@@ -342,8 +401,6 @@ function resolveSheruShootAction(p: PlayerState): {action: string; stance: Firea
             : 'SHOOT_PISTOL_STAND',
   };
 }
-
-type GunId = 'gold_pistol' | 'syndicate_smg' | 'heavy_shotgun' | 'marksman_rifle';
 
 interface GunSpec {
   id: GunId;
@@ -882,7 +939,46 @@ export default function App() {
 
   const {sdk, isReady} = usePlayground();
   const [exitChat] = useRpc<Record<string, unknown>, void>('ExitChat');
-  const {assets, isReady: assetsReady} = useAssets(ASSETS_MANIFEST);
+  const {assets: coreAssets, isReady: assetsReady} = useAssets(CORE_ASSETS_MANIFEST);
+  const lateAssetsRef = useRef<Record<string, HTMLImageElement | null>>({});
+  const latePreloadPromiseRef = useRef<Promise<void> | null>(null);
+  const assetsRef = useRef<Record<string, HTMLImageElement | null>>({});
+  Object.assign(assetsRef.current, coreAssets, lateAssetsRef.current);
+  const assets = assetsRef.current;
+
+  const ensureLateAssetsLoaded = useCallback((): Promise<void> => {
+    if (latePreloadPromiseRef.current) return latePreloadPromiseRef.current;
+    const entries = Object.entries(LATE_ASSETS_MANIFEST);
+    const p = Promise.all(
+      entries.map(
+        ([key, url]) =>
+          new Promise<void>((resolve) => {
+            const existing = lateAssetsRef.current[key];
+            if (existing && existing.complete && existing.naturalWidth > 0) {
+              resolve();
+              return;
+            }
+            const img = new Image();
+            img.decoding = 'async';
+            img.onload = () => {
+              lateAssetsRef.current[key] = img;
+              assetsRef.current[key] = img;
+              resolve();
+            };
+            img.onerror = () => {
+              lateAssetsRef.current[key] = null;
+              assetsRef.current[key] = null;
+              resolve();
+            };
+            img.src = url;
+          }),
+      ),
+    ).then(() => {
+      Object.assign(assetsRef.current, lateAssetsRef.current);
+    });
+    latePreloadPromiseRef.current = p;
+    return p;
+  }, []);
 
   const canvasWidth = getConfig('baseCanvasWidth') as number;
   const canvasHeight = getConfig('baseCanvasHeight') as number;
@@ -943,6 +1039,20 @@ export default function App() {
   const guidedHintCooldownRef = useRef(0);
   const [highScore, setHighScore] = useState(0);
   const [maxZoneUnlocked, setMaxZoneUnlocked] = useState(1);
+  const maxZoneUnlockedRef = useRef(1);
+  maxZoneUnlockedRef.current = maxZoneUnlocked;
+  const [isFullscreen, setIsFullscreen] = useState(false);
+  const [controlLayout, setControlLayout] = useState<ControlLayoutConfig>(() =>
+    cloneControlLayout(DEFAULT_CONTROL_LAYOUT),
+  );
+  const [isLayoutEditorOpen, setIsLayoutEditorOpen] = useState(false);
+  const [layoutToast, setLayoutToast] = useState<string | null>(null);
+  const [layoutViewportH, setLayoutViewportH] = useState<number>(() =>
+    typeof window !== 'undefined' ? window.innerHeight : 720,
+  );
+  const isLayoutEditorOpenRef = useRef(isLayoutEditorOpen);
+  isLayoutEditorOpenRef.current = isLayoutEditorOpen;
+  const transitionAdInFlightRef = useRef(false);
   const [bridgeState, setBridgeState] = useState<BridgeSnapshot>(() =>
     playgamaBridge.getSnapshot(),
   );
@@ -989,7 +1099,14 @@ export default function App() {
 
   const touchRef = useRef(createTouchState());
   const showTouchControls = useTouchMode(touchRef);
-  useTouchReset(touchRef, gameState.status, showTouchControls, isGameMenuOpen);
+  useTouchReset(touchRef, gameState.status, showTouchControls, isGameMenuOpen || isLayoutEditorOpen);
+  const uiControlsRef = useRef({
+    gunHeld: false,
+    swordTap: 0,
+    knifeTap: 0,
+    gunTap: 0,
+    dodgeTap: 0,
+  });
 
   useEffect(() => {
     if (gameState.level !== prevLevelRef.current) {
@@ -1012,9 +1129,13 @@ export default function App() {
     const unsub = playgamaBridge.subscribe(setBridgeState);
     playgamaBridge.init().then(async (snap) => {
       setBridgeState(snap);
-      const saved = await playgamaBridge.loadProgress();
+      const [saved, savedLayout] = await Promise.all([
+        playgamaBridge.loadProgress(),
+        playgamaBridge.loadControlLayout(),
+      ]);
       setHighScore(saved.highScore);
       setMaxZoneUnlocked(saved.maxZoneUnlocked);
+      setControlLayout(savedLayout);
     });
     return unsub;
   }, []);
@@ -1026,17 +1147,18 @@ export default function App() {
   }, [sfxMuted, bridgeState.platformAudioEnabled, bridgeState.adShowing]);
 
   useEffect(() => {
-    if (assetsReady) {
+    if (assetsReady && bridgeState.initialized) {
       playgamaBridge.setLoadingProgress(100);
       playgamaBridge.sendGameReadyOnce();
     }
-  }, [assetsReady]);
+  }, [assetsReady, bridgeState.initialized]);
 
   useEffect(() => {
     const activePlay =
       gameState.status === 'PLAYING' &&
       !isGameMenuOpen &&
       !isHowToPlayOpen &&
+      !isLayoutEditorOpen &&
       !bridgeState.platformPaused &&
       !bridgeState.adShowing;
     if (activePlay) {
@@ -1048,11 +1170,13 @@ export default function App() {
     gameState.status,
     isGameMenuOpen,
     isHowToPlayOpen,
+    isLayoutEditorOpen,
     bridgeState.platformPaused,
     bridgeState.adShowing,
   ]);
 
   useEffect(() => {
+    if (!bridgeState.initialized) return;
     if (
       storyStep === 0 &&
       (gameState.status === 'START' ||
@@ -1063,18 +1187,39 @@ export default function App() {
     } else {
       playgamaBridge.hideBanner();
     }
-  }, [gameState.status, storyStep]);
+  }, [gameState.status, storyStep, bridgeState.initialized]);
+
+  // Defer late-zone sprites & backdrops until after startup QA check or when entering gameplay
+  useEffect(() => {
+    if (!assetsReady || !bridgeState.initialized) return;
+    const t = window.setTimeout(() => {
+      void ensureLateAssetsLoaded();
+    }, 6500);
+    return () => window.clearTimeout(t);
+  }, [assetsReady, bridgeState.initialized, ensureLateAssetsLoaded]);
 
   useEffect(() => {
-    if (gameState.level > maxZoneUnlocked) {
-      setMaxZoneUnlocked(gameState.level);
-      playgamaBridge.saveProgress(gameState.level, Math.max(highScore, gameState.score));
-    }
     if (gameState.score > highScore) {
-      setHighScore(gameState.score);
-      playgamaBridge.saveProgress(Math.max(maxZoneUnlocked, gameState.level), gameState.score);
+      const nextBest = gameState.score;
+      setHighScore(nextBest);
+      playgamaBridge.saveProgress(maxZoneUnlockedRef.current, nextBest);
     }
-  }, [gameState.level, gameState.score, maxZoneUnlocked, highScore]);
+  }, [gameState.score, highScore]);
+
+  const unlockNextZoneOnBossClear = useCallback(
+    (clearedZoneId: number, currentScore: number) => {
+      const nextUnlocked = clamp(clearedZoneId + 1, 1, totalLevels);
+      const updated = Math.max(maxZoneUnlockedRef.current, nextUnlocked);
+      maxZoneUnlockedRef.current = updated;
+      setMaxZoneUnlocked(updated);
+      const bestScore = Math.max(highScore, currentScore);
+      if (bestScore > highScore) {
+        setHighScore(bestScore);
+      }
+      playgamaBridge.saveProgress(updated, bestScore);
+    },
+    [highScore, totalLevels],
+  );
 
   useEffect(() => {
     if (gameState.status === 'GAME_OVER') gameAudio.playDefeatMotif();
@@ -1084,7 +1229,7 @@ export default function App() {
   useEffect(() => {
     const canHandleBackKey = gameState.status !== 'START';
     (window as CustomWindow).canHandleBackKey = canHandleBackKey;
-    if (window.parent && window.parent !== window) {
+    if ((window as any).PlaygroundSDK && window.parent && window.parent !== window) {
       window.parent.postMessage(
         {type: 'PLAYGROUND_CAN_HANDLE_BACK_KEY', value: canHandleBackKey},
         '*',
@@ -1092,24 +1237,68 @@ export default function App() {
     }
   }, [gameState.status]);
 
+  const requestLandscapeFullscreen = useCallback(async () => {
+    try {
+      const docEl = document.documentElement as HTMLElement & {
+        webkitRequestFullscreen?: () => Promise<void>;
+      };
+      const doc = document as Document & {
+        webkitFullscreenElement?: Element | null;
+      };
+      if (!document.fullscreenElement && !doc.webkitFullscreenElement) {
+        if (docEl.requestFullscreen) {
+          await docEl.requestFullscreen({navigationUI: 'hide'} as FullscreenOptions);
+        } else if (docEl.webkitRequestFullscreen) {
+          await docEl.webkitRequestFullscreen();
+        }
+      }
+      const orient = (
+        screen as Screen & {orientation?: {lock?: (o: string) => Promise<void>}}
+      ).orientation;
+      await orient?.lock?.('landscape')?.catch?.(() => {});
+    } catch {
+      // Ignore host/iframe fullscreen denials cleanly
+    }
+  }, []);
+
+  const toggleFullscreen = useCallback(async () => {
+    try {
+      const doc = document as Document & {
+        webkitFullscreenElement?: Element | null;
+        webkitExitFullscreen?: () => Promise<void>;
+      };
+      if (document.fullscreenElement || doc.webkitFullscreenElement) {
+        if (document.exitFullscreen) {
+          await document.exitFullscreen();
+        } else if (doc.webkitExitFullscreen) {
+          await doc.webkitExitFullscreen();
+        }
+      } else {
+        await requestLandscapeFullscreen();
+      }
+    } catch {
+      // Ignore browser fullscreen exit restrictions
+    }
+  }, [requestLandscapeFullscreen]);
+
   useEffect(() => {
     const el = canvasContainerRef.current;
     if (!el) return;
     const syncSize = () => {
+      const doc = document as Document & {webkitFullscreenElement?: Element | null};
+      setIsFullscreen(Boolean(document.fullscreenElement || doc.webkitFullscreenElement));
       const rect = el.getBoundingClientRect();
-      const cw = Math.max(240, rect.width);
-      const ch = Math.max(240, rect.height);
-      const baseH = 720;
-      let viewH = baseH;
-      let viewW = (cw / ch) * viewH;
-      // On very wide/short mobile landscape viewports, zoom softly so sprites stay bold & clear
-      if (cw > ch && viewW > 1480) {
-        const factor = 1480 / viewW;
-        viewW = 1480;
-        viewH = Math.max(520, Math.round(baseH * factor));
-      } else {
-        viewW = Math.max(380, Math.round(viewW));
-      }
+      const cw = Math.max(200, rect.width);
+      const ch = Math.max(160, rect.height);
+      setLayoutViewportH(ch);
+      // Uniform square-pixel scaling: never independently clamp viewW vs viewH (prevents horizontal squash)
+      const viewH =
+        cw >= ch
+          ? ch < 500
+            ? 560
+            : 720
+          : Math.round(clamp(760 * (ch / cw) * 0.62, 720, 1040));
+      const viewW = (cw / ch) * viewH;
       viewportRef.current = {
         ...viewportRef.current,
         cssW: cw,
@@ -1122,9 +1311,15 @@ export default function App() {
     const ro = new ResizeObserver(syncSize);
     ro.observe(el);
     window.addEventListener('resize', syncSize);
+    window.addEventListener('orientationchange', syncSize);
+    document.addEventListener('fullscreenchange', syncSize);
+    document.addEventListener('webkitfullscreenchange', syncSize);
     return () => {
       ro.disconnect();
       window.removeEventListener('resize', syncSize);
+      window.removeEventListener('orientationchange', syncSize);
+      document.removeEventListener('fullscreenchange', syncSize);
+      document.removeEventListener('webkitfullscreenchange', syncSize);
     };
   }, [assetsReady]);
 
@@ -1155,8 +1350,13 @@ export default function App() {
     dropKnife: false,
     padPause: false,
     touchSwordCount: 0,
+    touchKnifeCount: 0,
     touchGunCount: 0,
     touchDodgeCount: 0,
+    uiSwordCount: 0,
+    uiKnifeCount: 0,
+    uiGunCount: 0,
+    uiDodgeCount: 0,
   });
 
   useEffect(() => {
@@ -1188,7 +1388,8 @@ export default function App() {
       const inActiveGameplay =
         gameStateRef.current.status === 'PLAYING' &&
         !isGameMenuOpenRef.current &&
-        !isHowToPlayOpenRef.current;
+        !isHowToPlayOpenRef.current &&
+        !isLayoutEditorOpenRef.current;
 
       if (
         inActiveGameplay &&
@@ -1603,7 +1804,8 @@ export default function App() {
 
   const startRun = useCallback(
     (level: number, score: number) => {
-      const clampedLvl = clamp(level, 1, totalLevels);
+      void ensureLateAssetsLoaded();
+      const clampedLvl = clamp(level, 1, Math.min(totalLevels, maxZoneUnlockedRef.current));
       levelStartScoreRef.current = score;
       prevLevelRef.current = clampedLvl;
       runWonRef.current = false;
@@ -1621,23 +1823,25 @@ export default function App() {
       });
       if (sdk) sdk.startGame();
     },
-    [buildLevelRuntime, sdk, totalLevels],
+    [buildLevelRuntime, ensureLateAssetsLoaded, sdk, totalLevels],
   );
 
   const initGame = useCallback(() => {
+    void ensureLateAssetsLoaded();
     if (persistenceEnabled && !runWonRef.current) {
       startRun(gameStateRef.current.level, levelStartScoreRef.current);
     } else {
       storyTimerRef.current = 0;
       setStoryStep(1);
     }
-  }, [startRun, persistenceEnabled]);
+  }, [startRun, persistenceEnabled, ensureLateAssetsLoaded]);
 
   const finishStoryAndPlay = useCallback(() => {
+    void ensureLateAssetsLoaded();
     setStoryStep(0);
     storyTimerRef.current = 0;
     startRun(1, 0);
-  }, [startRun]);
+  }, [startRun, ensureLateAssetsLoaded]);
 
   const reviveInPlace = useCallback(() => {
     const p = playerRef.current;
@@ -1659,6 +1863,26 @@ export default function App() {
   const retryCurrentLevel = useCallback(() => {
     startRun(gameStateRef.current.level, levelStartScoreRef.current);
   }, [startRun]);
+
+  const showToastMessage = useCallback((msg: string) => {
+    setLayoutToast(msg);
+    window.setTimeout(() => {
+      setLayoutToast((prev) => (prev === msg ? null : prev));
+    }, 2400);
+  }, []);
+
+  const grantRewardedSupplyDrop = useCallback(() => {
+    const p = playerRef.current;
+    if (!p) return;
+    p.hp = Math.min(p.maxHp, p.hp + Math.round(p.maxHp * 0.5));
+    for (const gId of p.unlockedGuns) {
+      p.ammo[gId] = GUN_SPECS[gId].maxAmmo;
+    }
+    p.glintTimer = 1.2;
+    gameAudio.playLevelUpStinger();
+    setIsGameMenuOpen(false);
+    showToastMessage('Supply Drop: +50% HP & Full Ammo!');
+  }, [showToastMessage]);
 
   const resetGame = useCallback(() => {
     runStatsRef.current = {maxCombo: 0, totalTimeSec: 0};
@@ -2062,6 +2286,8 @@ export default function App() {
         setBossMusicActive(false);
         p.glintTimer = 1.4;
         gameAudio.playLevelUpStinger();
+        void ensureLateAssetsLoaded();
+        unlockNextZoneOnBossClear(w.levelDef.id, gameStateRef.current.score);
 
         if (w.levelDef.id === totalLevels) {
           w.enemies.forEach((other) => {
@@ -2215,6 +2441,8 @@ export default function App() {
       gameStateRef.current.status !== 'PLAYING' ||
       isGameMenuOpenRef.current ||
       isHowToPlayOpenRef.current ||
+      isLayoutEditorOpenRef.current ||
+      transitionAdInFlightRef.current ||
       bridgeState.platformPaused ||
       bridgeState.adShowing
     ) {
@@ -2348,10 +2576,10 @@ export default function App() {
         stageBanner: null,
       });
 
-      if (w.memoryTimer <= 0) {
+      if (w.memoryTimer <= 0 && !transitionAdInFlightRef.current) {
         const nextLvl = w.levelDef.id + 1;
         if (nextLvl <= totalLevels) {
-          buildLevelRuntime(nextLvl, {
+          const carried = {
             hpRatio: p.hp / p.maxHp,
             maxHp: p.maxHp,
             swordTier: p.swordTier,
@@ -2360,8 +2588,13 @@ export default function App() {
             unlockedGuns: p.unlockedGuns,
             equippedGun: p.equippedGun,
             ammo: p.ammo,
+          };
+          transitionAdInFlightRef.current = true;
+          void playgamaBridge.showInterstitial('between_runs').finally(() => {
+            transitionAdInFlightRef.current = false;
+            buildLevelRuntime(nextLvl, carried);
+            setGameState((prev) => ({...prev, level: nextLvl}));
           });
-          setGameState((prev) => ({...prev, level: nextLvl}));
         }
       }
       return;
@@ -2405,6 +2638,7 @@ export default function App() {
     if (w.stageClearTimer > 0) {
       w.stageClearTimer -= dt;
       if (w.stageClearTimer <= 0) {
+        unlockNextZoneOnBossClear(w.levelDef.id, gameStateRef.current.score);
         const nextLvl = w.levelDef.id + 1;
         if (nextLvl <= totalLevels) {
           buildLevelRuntime(nextLvl, {
@@ -2499,9 +2733,10 @@ export default function App() {
     const moveX = Math.abs(shapedTouchX) > 0.01 ? shapedTouchX : Math.abs(padX) > 0.01 ? padX : keyX;
     const moveY = Math.abs(shapedTouchY) > 0.01 ? shapedTouchY : Math.abs(padY) > 0.01 ? padY : keyY;
 
+    const uiCtrl = uiControlsRef.current;
     const jumpHeld = Boolean(extraKeysRef.current.jump || t.held.jump || padJump);
     const swordHeld = Boolean(extraKeysRef.current.sword || padSword);
-    const gunHeld = Boolean(extraKeysRef.current.gun || t.held.gun || padGun);
+    const gunHeld = Boolean(extraKeysRef.current.gun || t.held.gun || uiCtrl.gunHeld || padGun);
     const dodgeHeld = Boolean(extraKeysRef.current.dodge || padDodge);
     const cyclePrevHeld = Boolean(extraKeysRef.current.cyclePrev || padCyclePrev);
     const cycleNextHeld = Boolean(extraKeysRef.current.cycleNext || padCycleNext);
@@ -2512,15 +2747,28 @@ export default function App() {
     const jumpJustReleased = !jumpHeld && prevBtnsRef.current.jump;
 
     const touchSwordTap = (t.taps.sword ?? 0) > prevBtnsRef.current.touchSwordCount;
+    const touchKnifeTap = (t.taps.knife ?? 0) > prevBtnsRef.current.touchKnifeCount;
     const touchGunTap = (t.taps.gun ?? 0) > prevBtnsRef.current.touchGunCount;
     const touchDodgeTap = (t.taps.dodge ?? 0) > prevBtnsRef.current.touchDodgeCount;
 
-    const swordPressed = (swordHeld && !prevBtnsRef.current.sword) || touchSwordTap;
+    const uiSwordTap = uiCtrl.swordTap > prevBtnsRef.current.uiSwordCount;
+    const uiKnifeTap = uiCtrl.knifeTap > prevBtnsRef.current.uiKnifeCount;
+    const uiGunTap = uiCtrl.gunTap > prevBtnsRef.current.uiGunCount;
+    const uiDodgeTap = uiCtrl.dodgeTap > prevBtnsRef.current.uiDodgeCount;
+
+    const dedicatedSwordPressed = touchSwordTap || uiSwordTap;
+    const dedicatedKnifePressed = touchKnifeTap || uiKnifeTap;
+
+    const swordPressed =
+      (swordHeld && !prevBtnsRef.current.sword) ||
+      dedicatedSwordPressed ||
+      (dedicatedKnifePressed && p.hasKnife);
     const gunPressed =
       (gunHeld && !prevBtnsRef.current.gun) ||
       touchGunTap ||
+      uiGunTap ||
       (p.equippedGun === 'syndicate_smg' && gunHeld && p.gunCooldown <= 0);
-    const dodgePressed = (dodgeHeld && !prevBtnsRef.current.dodge) || touchDodgeTap;
+    const dodgePressed = (dodgeHeld && !prevBtnsRef.current.dodge) || touchDodgeTap || uiDodgeTap;
     const cyclePrevPressed = cyclePrevHeld && !prevBtnsRef.current.cyclePrev;
     const cycleNextPressed = cycleNextHeld && !prevBtnsRef.current.cycleNext;
     const toggleMeleePressed = toggleMeleeHeld && !prevBtnsRef.current.toggleMelee;
@@ -2537,14 +2785,29 @@ export default function App() {
       dropKnife: dropKnifeHeld,
       padPause,
       touchSwordCount: t.taps.sword ?? 0,
+      touchKnifeCount: t.taps.knife ?? 0,
       touchGunCount: t.taps.gun ?? 0,
       touchDodgeCount: t.taps.dodge ?? 0,
+      uiSwordCount: uiCtrl.swordTap,
+      uiKnifeCount: uiCtrl.knifeTap,
+      uiGunCount: uiCtrl.gunTap,
+      uiDodgeCount: uiCtrl.dodgeTap,
     };
 
     if (cyclePrevPressed) cycleEquippedGun(-1);
     if (cycleNextPressed) cycleEquippedGun(1);
     if (toggleMeleePressed) selectMeleeMode();
     if (dropKnifePressed) dropEquippedKnife();
+    if (dedicatedSwordPressed) {
+      p.activeMelee = 'sword';
+    } else if (dedicatedKnifePressed) {
+      if (p.hasKnife) {
+        p.activeMelee = 'knife';
+      } else if (w.time >= guidedHintCooldownRef.current) {
+        guidedHintCooldownRef.current = w.time + 2.2;
+        addFloatingText(w, p.x + p.w / 2, p.y - 16, 'PICK UP COMBAT KNIFE FIRST!', '#fb7185', 1);
+      }
+    }
 
     // Game-time action buffering (prevents dropped melee/dodge presses near recovery end)
     if (swordPressed) p.meleeBufferTimer = 0.14;
@@ -4265,8 +4528,6 @@ export default function App() {
   // --- RENDER FRAME ---
   const draw = (ctx: CanvasRenderingContext2D) => {
     const vp = viewportRef.current;
-    const viewW = vp.viewW;
-    const viewH = vp.viewH;
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
     const targetW = Math.max(1, Math.floor(vp.cssW * dpr));
     const targetH = Math.max(1, Math.floor(vp.cssH * dpr));
@@ -4274,7 +4535,11 @@ export default function App() {
       ctx.canvas.width = targetW;
       ctx.canvas.height = targetH;
     }
-    ctx.setTransform(targetW / viewW, 0, 0, targetH / viewH, 0, 0);
+    const viewH = vp.viewH;
+    const uniformScale = targetH / viewH;
+    const viewW = targetW / uniformScale;
+    vp.viewW = viewW;
+    ctx.setTransform(uniformScale, 0, 0, uniformScale, 0, 0);
     ctx.clearRect(0, 0, viewW, viewH);
 
     const w = worldRef.current;
@@ -4970,15 +5235,15 @@ export default function App() {
     if (w.goPromptTimer > 0 && Math.floor(w.time * 6) % 2 === 0) {
       ctx.save();
       ctx.fillStyle = 'rgba(0,0,0,0.65)';
-      ctx.fillRect(viewW - 180, 74, 150, 44);
+      ctx.fillRect(viewW - 180, 102, 150, 44);
       ctx.strokeStyle = '#fde047';
       ctx.lineWidth = 3;
-      ctx.strokeRect(viewW - 180, 74, 150, 44);
+      ctx.strokeRect(viewW - 180, 102, 150, 44);
       ctx.fillStyle = '#fde047';
       ctx.font = 'bold 26px "Russo One", sans-serif';
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      ctx.fillText('GO >>', viewW - 105, 97);
+      ctx.fillText('GO >>', viewW - 105, 125);
       ctx.restore();
     }
   };
@@ -4995,7 +5260,9 @@ export default function App() {
         const cancelPressed = inputRef.current.actions.cancel;
         if (cancelPressed && !lastCancelRef.current) {
           const currentStatus = gameStateRef.current.status;
-          if (currentStatus === 'PLAYING') {
+          if (isLayoutEditorOpenRef.current) {
+            setIsLayoutEditorOpen(false);
+          } else if (currentStatus === 'PLAYING') {
             if (isHowToPlayOpenRef.current) {
               setIsHowToPlayOpen(false);
             } else {
@@ -5028,11 +5295,20 @@ export default function App() {
     (gameState.status === 'PLAYING' || storyStep > 0) &&
     !isGameMenuOpen &&
     !isHowToPlayOpen &&
+    !isLayoutEditorOpen &&
     !bridgeState.platformPaused &&
     !bridgeState.adShowing;
   const effectiveMusicMuted =
     musicMuted || !bridgeState.platformAudioEnabled || bridgeState.adShowing;
   const activeMusicUrl = bossMusicActive ? BGM_BOSS_URL : BGM_STREET_URL;
+
+  const compactControlScale = getViewportCompactScale(layoutViewportH);
+  const handleSaveControlLayout = (nextLayout: ControlLayoutConfig) => {
+    setControlLayout(nextLayout);
+    setIsLayoutEditorOpen(false);
+    void playgamaBridge.saveControlLayout(nextLayout);
+    showToastMessage('Layout saved!');
+  };
 
   // Bullet pips calculation (6 compact visual pips)
   const totalPips = 6;
@@ -5061,26 +5337,26 @@ export default function App() {
         volume={getConfig('defaultMusicVolume')}
       />
 
-      {/* RESPONSIVE WEAPON LOADOUT & STATUS HUD (Hidden on Title & Opening Story for Clean Fullscreen Presentation) */}
+      {/* FLOATING TRANSLUCENT WEAPON & STATUS HUD OVER 100% FULLSCREEN CANVAS */}
       {gameState.status !== 'START' && storyStep === 0 && (
-      <header className="w-full max-w-full overflow-x-hidden flex flex-wrap items-center justify-between gap-x-1 gap-y-1 px-1.5 sm:px-3 py-1 bg-slate-950/95 border-b border-amber-500/35 z-20 shrink-0">
-        <div className="flex flex-wrap items-center gap-x-1.5 gap-y-1 min-w-0">
+      <header className="pointer-events-none absolute top-1 left-1.5 right-1.5 flex flex-wrap items-center justify-between gap-x-1 gap-y-1 z-20">
+        <div className="flex flex-wrap items-center gap-x-1 gap-y-1 min-w-0">
           {/* HP Bar */}
           <div
-            className={`min-h-[38px] flex items-center gap-1.5 bg-slate-900 rounded-lg px-2 py-1 text-[10px] sm:text-xs whitespace-nowrap border ${
+            className={`pointer-events-auto min-h-[30px] sm:min-h-[36px] flex items-center gap-1 bg-slate-950/80 backdrop-blur-sm rounded-lg px-1.5 sm:px-2 py-0.5 text-[10px] sm:text-xs whitespace-nowrap border ${
               hud.maxHp > getConfig('maxHealth')
                 ? 'border-emerald-400/70'
                 : 'border-amber-500/40'
             }`}>
-            <Heart size={13} className="text-rose-500 shrink-0" />
-            <div className="w-12 sm:w-20 h-2 bg-slate-800 rounded-full overflow-hidden">
+            <Heart size={12} className="text-rose-500 shrink-0" />
+            <div className="w-10 sm:w-20 h-1.5 sm:h-2 bg-slate-800 rounded-full overflow-hidden">
               <div
                 className="h-full bg-gradient-to-r from-rose-500 via-amber-400 to-emerald-400 transition-all duration-100"
                 style={{width: `${clamp((hud.hp / Math.max(1, hud.maxHp)) * 100, 0, 100)}%`}}
               />
             </div>
             <span className="font-bold text-amber-200">
-              {hud.hp}<span className="max-[400px]:hidden text-slate-400">/{hud.maxHp}</span>
+              {hud.hp}<span className="max-[480px]:hidden text-slate-400">/{hud.maxHp}</span>
             </span>
           </div>
 
@@ -5093,21 +5369,21 @@ export default function App() {
               canvasRef.current?.focus({preventScroll: true});
             }}
             title="Cycle Firearm (Q/E)"
-            className={`min-h-[38px] flex items-center gap-1.5 bg-slate-900 hover:bg-slate-800 active:scale-95 border rounded-lg px-2 py-1 text-[10px] sm:text-xs whitespace-nowrap transition-colors focus-visible:ring-2 focus-visible:ring-amber-300 ${
+            className={`pointer-events-auto min-h-[30px] sm:min-h-[36px] flex items-center gap-1 bg-slate-950/80 backdrop-blur-sm hover:bg-slate-800 active:scale-95 border rounded-lg px-1.5 sm:px-2 py-0.5 text-[10px] sm:text-xs whitespace-nowrap transition-colors focus-visible:ring-2 focus-visible:ring-amber-300 ${
               isLowAmmo ? 'border-rose-500/80 animate-pulse' : 'border-sky-400/60'
             }`}>
-            <FirearmIcon gunId={hud.gunId} size={16} />
+            <FirearmIcon gunId={hud.gunId} size={18} />
             <div className="flex flex-col items-start leading-none">
               <div className="flex items-center gap-1">
                 <span className="font-bold text-sky-300">{hud.gunShort}</span>
                 <span className={`font-black ${isLowAmmo ? 'text-rose-400' : 'text-amber-300'}`}>
-                  {hud.ammo}<span className="max-[400px]:hidden text-slate-400 font-semibold">/{hud.maxAmmo}</span>
+                  {hud.ammo}<span className="max-[480px]:hidden text-slate-400 font-semibold">/{hud.maxAmmo}</span>
                 </span>
                 {hud.unlockedGunsCount > 1 && (
                   <span className="text-[9px] text-sky-400 font-bold">↻</span>
                 )}
               </div>
-              <div className="hidden sm:flex items-center gap-0.5 mt-0.5" aria-hidden>
+              <div className="hidden md:flex items-center gap-0.5 mt-0.5" aria-hidden>
                 {Array.from({length: totalPips}).map((_, idx) => (
                   <span
                     key={idx}
@@ -5133,25 +5409,25 @@ export default function App() {
               canvasRef.current?.focus({preventScroll: true});
             }}
             title="Select Sword (F/Tab)"
-            className={`min-h-[38px] flex items-center gap-1 rounded-lg px-2 py-1 text-[10px] sm:text-xs whitespace-nowrap transition-colors active:scale-95 focus-visible:ring-2 focus-visible:ring-amber-300 border ${
+            className={`pointer-events-auto min-h-[30px] sm:min-h-[36px] flex items-center gap-1 rounded-lg px-1.5 sm:px-2 py-0.5 text-[10px] sm:text-xs whitespace-nowrap transition-colors active:scale-95 focus-visible:ring-2 focus-visible:ring-amber-300 border backdrop-blur-sm ${
               hud.activeMelee === 'sword'
-                ? 'bg-amber-500/20 border-amber-400 text-amber-200 shadow-[0_0_8px_rgba(245,158,11,0.3)]'
-                : 'bg-slate-900 border-slate-700 text-slate-400 hover:bg-slate-800'
+                ? 'bg-amber-950/80 border-amber-400 text-amber-200 shadow-[0_0_8px_rgba(245,158,11,0.3)]'
+                : 'bg-slate-950/80 border-slate-700 text-slate-400 hover:bg-slate-800'
             }`}>
-            <SwordIcon size={14} />
-            <span className="font-bold max-[400px]:hidden">
+            <SwordIcon size={15} />
+            <span className="font-bold max-[480px]:hidden">
               {hud.swordTier === 2 ? 'KATANA' : 'SABRE'}
             </span>
           </button>
 
           {/* Secondary Weapon Slot (Combat Knife: EMPTY or Equipped + Toggle + Drop) */}
           {!hud.hasKnife ? (
-            <div className="min-h-[38px] flex items-center gap-1 border border-dashed border-slate-600/80 bg-slate-900/60 rounded-lg px-2 py-1 text-[10px] sm:text-xs whitespace-nowrap text-slate-400">
-              <KnifeIcon size={13} />
-              <span className="font-semibold">EMPTY</span>
+            <div className="pointer-events-auto min-h-[30px] sm:min-h-[36px] flex items-center gap-1 border border-dashed border-slate-600/80 bg-slate-950/75 backdrop-blur-sm rounded-lg px-1.5 sm:px-2 py-0.5 text-[10px] sm:text-xs whitespace-nowrap text-slate-400">
+              <KnifeIcon size={14} />
+              <span className="font-semibold max-[480px]:hidden">EMPTY</span>
             </div>
           ) : (
-            <div className="flex items-center gap-1">
+            <div className="pointer-events-auto flex items-center gap-1">
               <button
                 type="button"
                 onClick={(e) => {
@@ -5160,12 +5436,12 @@ export default function App() {
                   canvasRef.current?.focus({preventScroll: true});
                 }}
                 title="Toggle Combat Knife (F/Tab)"
-                className={`min-h-[38px] flex items-center gap-1 rounded-lg px-2 py-1 text-[10px] sm:text-xs whitespace-nowrap transition-colors active:scale-95 focus-visible:ring-2 focus-visible:ring-rose-300 border ${
+                className={`min-h-[30px] sm:min-h-[36px] flex items-center gap-1 rounded-lg px-1.5 sm:px-2 py-0.5 text-[10px] sm:text-xs whitespace-nowrap transition-colors active:scale-95 focus-visible:ring-2 focus-visible:ring-rose-300 border backdrop-blur-sm ${
                   hud.activeMelee === 'knife'
-                    ? 'bg-rose-500/25 border-rose-400 text-rose-200 shadow-[0_0_10px_rgba(244,63,94,0.35)]'
-                    : 'bg-slate-900 border-slate-600 text-slate-200 hover:bg-slate-800'
+                    ? 'bg-rose-950/85 border-rose-400 text-rose-200 shadow-[0_0_10px_rgba(244,63,94,0.35)]'
+                    : 'bg-slate-950/80 border-slate-600 text-slate-200 hover:bg-slate-800'
                 }`}>
-                <KnifeIcon size={14} />
+                <KnifeIcon size={15} />
                 <span className="font-bold">KNIFE</span>
               </button>
               <button
@@ -5176,15 +5452,15 @@ export default function App() {
                   canvasRef.current?.focus({preventScroll: true});
                 }}
                 title="Drop Knife (G)"
-                className="min-h-[38px] min-w-[44px] flex items-center justify-center rounded-lg px-2 py-1 text-[10px] sm:text-xs font-black whitespace-nowrap bg-slate-800 hover:bg-rose-700/80 active:scale-95 text-rose-300 hover:text-white border border-rose-500/50 transition-colors focus-visible:ring-2 focus-visible:ring-rose-300">
+                className="min-h-[30px] sm:min-h-[36px] min-w-[36px] flex items-center justify-center rounded-lg px-1.5 py-0.5 text-[10px] sm:text-xs font-black whitespace-nowrap bg-slate-950/80 hover:bg-rose-700/80 active:scale-95 text-rose-300 hover:text-white border border-rose-500/50 backdrop-blur-sm transition-colors focus-visible:ring-2 focus-visible:ring-rose-300">
                 DROP
               </button>
             </div>
           )}
 
           {/* Score, Zone & Combo Pill */}
-          <div className="min-h-[38px] flex items-center gap-1.5 bg-slate-900 border border-slate-700 rounded-lg px-2 py-1 text-[10px] sm:text-xs whitespace-nowrap">
-            <Trophy size={12} className="text-amber-400 shrink-0" />
+          <div className="pointer-events-auto min-h-[30px] sm:min-h-[36px] flex items-center gap-1 bg-slate-950/80 backdrop-blur-sm border border-slate-700 rounded-lg px-1.5 sm:px-2 py-0.5 text-[10px] sm:text-xs whitespace-nowrap">
+            <Trophy size={11} className="text-amber-400 shrink-0" />
             <span className="font-bold text-white">{gameState.score}</span>
             <span className="text-pink-400 font-bold">Z{gameState.level}/{totalLevels}</span>
             {hud.combo > 1 && (
@@ -5196,25 +5472,41 @@ export default function App() {
           </div>
         </div>
 
-        {/* Top-Right Exclusive Menu Button */}
-        <button
-          type="button"
-          onClick={() => {
-            gameAudio.playCrispClick();
-            setIsGameMenuOpen(true);
-          }}
-          className="shrink-0 min-h-[38px] flex items-center gap-1 px-3 py-1 rounded-lg bg-amber-500 hover:bg-amber-400 active:scale-95 text-slate-950 font-black text-xs tracking-wide shadow transition-colors focus-visible:ring-2 focus-visible:ring-white">
-          <Menu size={15} />
-          <span>Menu</span>
-        </button>
+        {/* Top-Right Fullscreen Toggle + Exclusive Menu Button */}
+        <div className="pointer-events-auto flex items-center gap-1 shrink-0">
+          <button
+            type="button"
+            data-testid="hud-fullscreen-btn"
+            onClick={(e) => {
+              e.currentTarget.blur();
+              gameAudio.playCrispClick();
+              void toggleFullscreen();
+              canvasRef.current?.focus({preventScroll: true});
+            }}
+            title={isFullscreen ? 'Exit Full Screen' : 'Full Screen Landscape'}
+            aria-label={isFullscreen ? 'Exit Full Screen' : 'Full Screen'}
+            className="min-h-[30px] sm:min-h-[36px] min-w-[32px] sm:min-w-[36px] flex items-center justify-center gap-1 px-2 py-0.5 rounded-lg bg-slate-950/80 hover:bg-slate-800 active:scale-95 text-amber-300 border border-amber-400/50 backdrop-blur-sm text-[10px] sm:text-xs font-bold shadow transition-colors focus-visible:ring-2 focus-visible:ring-amber-300">
+            {isFullscreen ? <Minimize2 size={14} /> : <Maximize2 size={14} />}
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              gameAudio.playCrispClick();
+              setIsGameMenuOpen(true);
+            }}
+            className="shrink-0 min-h-[30px] sm:min-h-[36px] flex items-center gap-1 px-2.5 sm:px-3 py-0.5 rounded-lg bg-amber-500 hover:bg-amber-400 active:scale-95 text-slate-950 font-black text-[11px] sm:text-xs tracking-wide shadow transition-colors focus-visible:ring-2 focus-visible:ring-white">
+            <Menu size={14} />
+            <span>Menu</span>
+          </button>
+        </div>
       </header>
       )}
 
-      {/* FULLSCREEN PLAYABLE CANVAS AREA (Edge-to-Edge BG Fill + Centered Player Camera) */}
+      {/* FULLSCREEN PLAYABLE CANVAS AREA (Edge-to-Edge BG Fill + Uniform Pixel Scale + Centered Camera) */}
       {assetsReady && (
         <div
           ref={canvasContainerRef}
-          className="flex-1 w-full min-h-0 relative overflow-hidden bg-[#100814]">
+          className="absolute inset-0 w-full h-full overflow-hidden bg-[#100814]">
           <canvas
             ref={canvasRef}
             width={1280}
@@ -5225,13 +5517,13 @@ export default function App() {
           />
 
           {gameState.status === 'PLAYING' && hud.stageBanner && (
-            <div className="pointer-events-none absolute top-3 left-1/2 -translate-x-1/2 z-10 px-4 py-1.5 rounded-full bg-slate-950/85 border border-amber-400/70 text-amber-300 text-xs sm:text-sm font-display tracking-wider shadow-lg whitespace-nowrap">
+            <div className="pointer-events-none absolute top-11 sm:top-13 left-1/2 -translate-x-1/2 z-10 px-4 py-1 rounded-full bg-slate-950/85 border border-amber-400/70 text-amber-300 text-[11px] sm:text-sm font-display tracking-wider shadow-lg whitespace-nowrap">
               {hud.stageBanner}
             </div>
           )}
 
           {gameState.status === 'PLAYING' && hud.bossName && !hud.cutsceneCaption && (
-            <div className="pointer-events-none absolute top-2 left-1/2 -translate-x-1/2 z-10 w-[72%] max-w-md bg-slate-950/85 border border-rose-500/70 rounded-lg px-3 py-1 shadow-lg">
+            <div className="pointer-events-none absolute top-10 sm:top-12 left-1/2 -translate-x-1/2 z-10 w-[72%] max-w-md bg-slate-950/85 border border-rose-500/70 rounded-lg px-3 py-1 shadow-lg">
               <div className="flex items-center justify-between text-[10px] sm:text-xs font-bold mb-0.5">
                 <span className="text-rose-400 tracking-wider">{hud.bossName}</span>
                 <span className="text-slate-300 max-[400px]:hidden">{hud.bossTitle}</span>
@@ -5247,65 +5539,303 @@ export default function App() {
         </div>
       )}
 
-      {/* ANDROID / MOBILE TWO-THUMB TOUCH CONTROLS */}
+      {/* ANDROID / MOBILE TWO-THUMB TOUCH CONTROLS WITH DEDICATED GUN & KNIFE LOGO MEDALLIONS */}
       {showTouchControls &&
         gameState.status === 'PLAYING' &&
         !isGameMenuOpen &&
         !isHowToPlayOpen &&
-        !hud.cutsceneCaption && (
-          <div className="absolute inset-0 z-30 pointer-events-none">
-            <FloatingStick
+        !isLayoutEditorOpen &&
+        !hud.cutsceneCaption && (() => {
+          const isCust = controlLayout.customized;
+          const slotStyle = (id: keyof ControlLayoutConfig['slots']) =>
+            isCust
+              ? getSlotContainerStyle(
+                  controlLayout.slots[id],
+                  compactControlScale,
+                  controlLayout.opacity,
+                )
+              : undefined;
+
+          const dodgeBtn = (
+            <TapButton
               touch={touchRef}
-              radius={getConfig('stickRadiusPx')}
-              axis="xy"
-              className="left-4 w-[calc(42%-24px)] max-w-[165px] h-[38%] max-h-[168px] min-h-[110px]"
-              style={{bottom: 'calc(18px + env(safe-area-inset-bottom, 0px))'}}
-            />
-            <div
-              className="absolute right-4 grid grid-cols-2 items-end justify-items-end gap-2 max-w-[calc(44%-24px)]"
-              style={{bottom: 'calc(18px + env(safe-area-inset-bottom, 0px))'}}>
-              <TapButton
-                touch={touchRef}
-                name="dodge"
-                className="w-14 h-14 min-w-[48px] min-h-[48px] rounded-full border-2 border-emerald-200 bg-emerald-600/80 text-white font-bold text-[10px] flex flex-col items-center justify-center shadow-lg shrink-0">
-                <DodgeIcon size={18} />
-                <span>DODGE</span>
-              </TapButton>
-              <HoldButton
-                touch={touchRef}
-                name="gun"
-                className="w-14 h-14 min-w-[48px] min-h-[48px] rounded-full border-2 border-sky-200 bg-sky-600/80 text-white font-bold text-[10px] flex flex-col items-center justify-center shadow-lg shrink-0">
-                <FirearmIcon gunId={hud.gunId} size={18} />
-                <span>{hud.ammo}</span>
-              </HoldButton>
-              <TapButton
-                touch={touchRef}
-                name="sword"
-                className={`w-14 h-14 min-w-[48px] min-h-[48px] rounded-full border-2 text-white font-bold text-[10px] flex flex-col items-center justify-center shadow-lg shrink-0 ${
-                  hud.activeMelee === 'knife' && hud.hasKnife
-                    ? 'border-pink-200 bg-rose-600/90'
-                    : 'border-rose-200 bg-rose-600/80'
+              name="dodge"
+              style={slotStyle('dodge')}
+              className="w-11 h-11 sm:w-13 sm:h-13 min-w-[44px] min-h-[44px] rounded-full border-2 border-emerald-300/90 bg-gradient-to-b from-emerald-600/90 to-emerald-950/90 text-white font-black text-[8px] sm:text-[9px] tracking-wider flex flex-col items-center justify-center gap-0.5 shadow-[0_4px_14px_rgba(16,185,129,0.35)] shrink-0">
+              <DodgeIcon size={17} />
+              <span>DODGE</span>
+            </TapButton>
+          );
+
+          const knifeStyle = slotStyle('knife');
+          const knifeDisabledStyle = !hud.hasKnife
+            ? {
+                ...(knifeStyle ?? {}),
+                opacity: Math.min(knifeStyle?.opacity ? Number(knifeStyle.opacity) : 0.9, 0.35),
+              }
+            : knifeStyle;
+
+          const knifeBtn = (
+            <TapButton
+              touch={touchRef}
+              name="knife"
+              disabled={!hud.hasKnife}
+              testId="action-knife-btn"
+              title={
+                hud.hasKnife
+                  ? 'Combat Knife Slash (F / Tab)'
+                  : 'Combat Knife Disabled (Pick up Knife first)'
+              }
+              style={knifeDisabledStyle}
+              className={`relative w-12 h-12 sm:w-14 sm:h-14 min-w-[48px] min-h-[48px] rounded-full border-2 font-black text-[8px] sm:text-[9px] tracking-wider flex flex-col items-center justify-center gap-0.5 shrink-0 ${
+                hud.hasKnife
+                  ? hud.activeMelee === 'knife'
+                    ? 'border-rose-200 bg-gradient-to-b from-rose-500/95 to-rose-900/95 text-white shadow-[0_0_18px_rgba(244,63,94,0.55)] ring-2 ring-rose-300/60'
+                    : 'border-rose-300/90 bg-gradient-to-b from-rose-600/90 to-rose-950/90 text-white shadow-[0_4px_14px_rgba(244,63,94,0.35)]'
+                  : 'border-slate-700/60 bg-slate-900/75 text-slate-500 grayscale cursor-not-allowed shadow-none'
+              }`}>
+              <KnifeIcon size={22} />
+              <span>KNIFE</span>
+            </TapButton>
+          );
+
+          const gunBtn = (
+            <HoldButton
+              touch={touchRef}
+              name="gun"
+              style={slotStyle('gun')}
+              className={`relative w-14 h-14 sm:w-[62px] sm:h-[62px] min-w-[52px] min-h-[52px] rounded-full border-2 text-white font-black text-[8px] sm:text-[9px] tracking-wider flex flex-col items-center justify-center gap-0.5 shrink-0 ${
+                hud.ammo > 0
+                  ? 'border-sky-200 bg-gradient-to-b from-sky-500/95 via-sky-700/90 to-slate-950/95 shadow-[0_0_18px_rgba(56,189,248,0.48)]'
+                  : 'border-slate-500/80 bg-gradient-to-b from-slate-700/85 to-slate-950/90 opacity-80'
+              }`}>
+              <FirearmIcon gunId={hud.gunId} size={25} />
+              <span>SHOOT</span>
+              <span
+                className={`absolute -top-1.5 -right-1 px-1.5 py-0.5 rounded-full text-[9px] font-black leading-none border shadow ${
+                  hud.ammo > 0
+                    ? 'bg-amber-400 text-slate-950 border-amber-100'
+                    : 'bg-rose-900 text-rose-200 border-rose-400/70'
                 }`}>
-                {hud.activeMelee === 'knife' && hud.hasKnife ? (
-                  <KnifeIcon size={18} />
-                ) : (
-                  <SwordIcon size={18} />
-                )}
-                <span>{hud.activeMelee === 'knife' && hud.hasKnife ? 'KNIFE' : 'SWORD'}</span>
-              </TapButton>
-              <HoldButton
+                {hud.ammo}
+              </span>
+            </HoldButton>
+          );
+
+          const swordBtn = (
+            <TapButton
+              touch={touchRef}
+              name="sword"
+              style={slotStyle('sword')}
+              className={`w-12 h-12 sm:w-14 sm:h-14 min-w-[48px] min-h-[48px] rounded-full border-2 text-white font-black text-[8px] sm:text-[9px] tracking-wider flex flex-col items-center justify-center gap-0.5 shrink-0 ${
+                hud.activeMelee === 'sword'
+                  ? 'border-amber-200 bg-gradient-to-b from-amber-500/95 to-orange-900/95 shadow-[0_0_16px_rgba(245,158,11,0.5)]'
+                  : 'border-amber-400/75 bg-gradient-to-b from-amber-700/85 to-slate-950/90 shadow-lg'
+              }`}>
+              <SwordIcon size={21} />
+              <span>{hud.swordTier === 2 ? 'KATANA' : 'SABRE'}</span>
+            </TapButton>
+          );
+
+          const jumpBtn = (
+            <HoldButton
+              touch={touchRef}
+              name="jump"
+              style={slotStyle('jump')}
+              className="w-14 h-14 sm:w-16 sm:h-16 min-w-[54px] min-h-[54px] rounded-full border-2 border-amber-100 bg-gradient-to-b from-yellow-300/95 via-amber-400/95 to-orange-600/95 text-slate-950 font-black text-[9px] sm:text-[10px] tracking-wider flex flex-col items-center justify-center gap-0.5 shadow-[0_4px_18px_rgba(251,191,36,0.5)] shrink-0">
+              <JumpIcon size={20} />
+              <span>JUMP</span>
+            </HoldButton>
+          );
+
+          if (isCust) {
+            return (
+              <div className="absolute inset-0 z-30 pointer-events-none">
+                <FloatingStick
+                  touch={touchRef}
+                  radius={getConfig('stickRadiusPx')}
+                  axis="xy"
+                  className="w-28 h-28"
+                  style={slotStyle('joystick')}
+                />
+                {dodgeBtn}
+                {knifeBtn}
+                {gunBtn}
+                {swordBtn}
+                {jumpBtn}
+              </div>
+            );
+          }
+
+          return (
+            <div className="absolute inset-0 z-30 pointer-events-none">
+              <FloatingStick
                 touch={touchRef}
-                name="jump"
-                className="w-16 h-16 min-w-[48px] min-h-[48px] rounded-full border-2 border-white bg-amber-500/85 text-slate-950 font-black text-[11px] flex flex-col items-center justify-center shadow-xl shrink-0">
-                <JumpIcon size={20} />
-                <span>JUMP</span>
-              </HoldButton>
+                radius={getConfig('stickRadiusPx')}
+                axis="xy"
+                className="left-2 sm:left-4 w-[calc(34%-10px)] max-w-[130px] sm:max-w-[160px] [@media(max-height:420px)]:max-w-[112px] h-[34%] max-h-[150px] [@media(max-height:420px)]:max-h-[112px] min-h-[96px]"
+                style={{bottom: 'calc(10px + env(safe-area-inset-bottom, 0px))'}}
+              />
+              <div
+                className="absolute right-2 sm:right-3 flex flex-col items-end gap-1.5 sm:gap-2 origin-bottom-right [@media(max-height:420px)]:scale-[0.82]"
+                style={{bottom: 'calc(10px + env(safe-area-inset-bottom, 0px))'}}>
+                <div className="flex items-end gap-1.5 sm:gap-2">
+                  {dodgeBtn}
+                  {knifeBtn}
+                  {gunBtn}
+                </div>
+                <div className="flex items-end gap-2">
+                  {swordBtn}
+                  {jumpBtn}
+                </div>
+              </div>
             </div>
-          </div>
-        )}
+          );
+        })()}
+
+      {/* DESKTOP TACTICAL WEAPON & ACTION BUTTON BAR (Follows Saved Custom Layout if Configured) */}
+      {!showTouchControls &&
+        gameState.status === 'PLAYING' &&
+        !isGameMenuOpen &&
+        !isHowToPlayOpen &&
+        !isLayoutEditorOpen &&
+        !hud.cutsceneCaption && (() => {
+          const isCust = controlLayout.customized;
+          const slotStyle = (id: keyof ControlLayoutConfig['slots']) =>
+            isCust
+              ? getSlotContainerStyle(
+                  controlLayout.slots[id],
+                  compactControlScale,
+                  controlLayout.opacity,
+                )
+              : undefined;
+
+          return (
+            <div
+              className={
+                isCust
+                  ? 'pointer-events-none absolute inset-0 z-20'
+                  : 'pointer-events-none absolute right-3 z-20 flex items-end gap-2'
+              }
+              style={
+                isCust ? undefined : {bottom: 'calc(14px + env(safe-area-inset-bottom, 0px))'}
+              }>
+              <button
+                type="button"
+                style={slotStyle('dodge')}
+                onClick={(e) => {
+                  e.currentTarget.blur();
+                  uiControlsRef.current.dodgeTap += 1;
+                  canvasRef.current?.focus({preventScroll: true});
+                }}
+                title="Dodge Roll (Shift / C / L)"
+                className="pointer-events-auto group relative w-12 h-12 rounded-full border-2 border-emerald-400/70 bg-gradient-to-b from-emerald-800/80 to-slate-950/90 hover:border-emerald-200 active:scale-95 text-emerald-100 flex flex-col items-center justify-center shadow-lg backdrop-blur-sm transition-transform">
+                <DodgeIcon size={18} />
+                <span className="text-[8px] font-black tracking-wider">DODGE</span>
+              </button>
+
+              <button
+                type="button"
+                style={slotStyle('sword')}
+                onClick={(e) => {
+                  e.currentTarget.blur();
+                  uiControlsRef.current.swordTap += 1;
+                  canvasRef.current?.focus({preventScroll: true});
+                }}
+                title="Sabre / Katana Attack (Z / J)"
+                className={`pointer-events-auto relative w-13 h-13 rounded-full border-2 active:scale-95 flex flex-col items-center justify-center shadow-lg backdrop-blur-sm transition-transform ${
+                  hud.activeMelee === 'sword'
+                    ? 'border-amber-300 bg-gradient-to-b from-amber-600/85 to-slate-950/95 text-amber-100 shadow-[0_0_14px_rgba(245,158,11,0.4)]'
+                    : 'border-amber-500/60 bg-gradient-to-b from-slate-800/85 to-slate-950/90 text-amber-200 hover:border-amber-300'
+                }`}>
+                <SwordIcon size={21} />
+                <span className="text-[8px] font-black tracking-wider">
+                  {hud.swordTier === 2 ? 'KATANA' : 'SABRE'}
+                </span>
+              </button>
+
+              <button
+                type="button"
+                disabled={!hud.hasKnife}
+                aria-disabled={!hud.hasKnife || undefined}
+                data-testid="action-knife-btn"
+                style={
+                  !hud.hasKnife
+                    ? {
+                        ...(slotStyle('knife') ?? {}),
+                        opacity: Math.min(
+                          slotStyle('knife')?.opacity
+                            ? Number(slotStyle('knife')!.opacity)
+                            : 0.9,
+                          0.35,
+                        ),
+                      }
+                    : slotStyle('knife')
+                }
+                onClick={(e) => {
+                  if (!hud.hasKnife) return;
+                  e.currentTarget.blur();
+                  uiControlsRef.current.knifeTap += 1;
+                  canvasRef.current?.focus({preventScroll: true});
+                }}
+                title={
+                  hud.hasKnife
+                    ? 'Combat Knife Slash (F / Tab)'
+                    : 'Combat Knife Disabled (Pick up Knife first)'
+                }
+                className={`pointer-events-auto relative w-13 h-13 rounded-full border-2 flex flex-col items-center justify-center backdrop-blur-sm transition-transform ${
+                  hud.hasKnife
+                    ? hud.activeMelee === 'knife'
+                      ? 'active:scale-95 shadow-lg border-rose-200 bg-gradient-to-b from-rose-600/90 to-rose-950/95 text-white shadow-[0_0_16px_rgba(244,63,94,0.5)] cursor-pointer'
+                      : 'active:scale-95 shadow-lg border-rose-400/85 bg-gradient-to-b from-rose-800/80 to-slate-950/90 text-rose-100 hover:border-rose-200 cursor-pointer'
+                    : 'border-slate-700/60 bg-slate-900/75 text-slate-500 grayscale cursor-not-allowed shadow-none'
+                }`}>
+                <KnifeIcon size={22} />
+                <span className="text-[8px] font-black tracking-wider">KNIFE</span>
+              </button>
+
+              <button
+                type="button"
+                style={slotStyle('gun')}
+                onPointerDown={(e) => {
+                  e.stopPropagation();
+                  uiControlsRef.current.gunHeld = true;
+                  uiControlsRef.current.gunTap += 1;
+                }}
+                onPointerUp={(e) => {
+                  uiControlsRef.current.gunHeld = false;
+                  e.currentTarget.blur();
+                  canvasRef.current?.focus({preventScroll: true});
+                }}
+                onPointerLeave={() => {
+                  uiControlsRef.current.gunHeld = false;
+                }}
+                onPointerCancel={() => {
+                  uiControlsRef.current.gunHeld = false;
+                }}
+                title="Shoot Equipped Firearm (X / K)"
+                className={`pointer-events-auto relative w-14 h-14 rounded-full border-2 active:scale-95 flex flex-col items-center justify-center shadow-xl backdrop-blur-sm transition-transform ${
+                  hud.ammo > 0
+                    ? 'border-sky-300 bg-gradient-to-b from-sky-600/90 via-sky-800/90 to-slate-950/95 text-white shadow-[0_0_16px_rgba(56,189,248,0.45)] hover:border-sky-100'
+                    : 'border-slate-600/75 bg-gradient-to-b from-slate-800/80 to-slate-950/90 text-slate-300 opacity-80'
+                }`}>
+                <FirearmIcon gunId={hud.gunId} size={26} />
+                <span className="text-[8px] font-black tracking-wider">SHOOT</span>
+                <span
+                  className={`absolute -top-1 -right-1 px-1.5 py-0.2 rounded-full text-[9px] font-black border shadow ${
+                    hud.ammo > 0
+                      ? 'bg-amber-400 text-slate-950 border-amber-100'
+                      : 'bg-rose-950 text-rose-200 border-rose-500/70'
+                  }`}>
+                  {hud.ammo}
+                </span>
+              </button>
+            </div>
+          );
+        })()}
 
       {/* PEACEFUL WARM GOLDEN-HOUR START SCREEN WITH ANIMATED EMBLEM LOGO & STAGE SELECT */}
-      {gameState.status === 'START' && storyStep === 0 && !autoStartPending && assetsReady && (
+      {gameState.status === 'START' && storyStep === 0 && !autoStartPending && assetsReady && !isLayoutEditorOpen && (
         <MenuOverlay tone="neutral" zIndex={40}>
           <div className="w-full max-w-md max-h-[calc(100dvh-24px)] overflow-y-auto flex flex-col items-center bg-gradient-to-b from-[#2c150c]/92 via-[#3c1b0e]/90 to-[#1e0c07]/94 border-2 border-amber-300/80 rounded-2xl p-5 [@media(max-height:450px)]:p-3 gap-2.5 [@media(max-height:450px)]:gap-1.5 shadow-[0_0_52px_rgba(251,146,60,0.34)] backdrop-blur-sm">
             <div className="[@media(max-height:450px)]:hidden">
@@ -5321,16 +5851,38 @@ export default function App() {
               </div>
             </div>
 
-            {highScore > 0 && (
+            <div className="flex flex-wrap items-center justify-center gap-2">
               <div className="flex items-center gap-2 text-[11px] font-bold text-amber-200 bg-amber-950/60 border border-amber-400/35 rounded-full px-3 py-0.5">
                 <Trophy size={12} className="text-amber-300" />
                 <span>BEST: {highScore}</span>
                 <span className="text-amber-500">•</span>
                 <span>UNLOCKED: Z{maxZoneUnlocked}/{totalLevels}</span>
               </div>
-            )}
+              <button
+                type="button"
+                data-testid="start-fullscreen-button"
+                onClick={() => {
+                  gameAudio.playCrispClick();
+                  void toggleFullscreen();
+                }}
+                className="flex items-center gap-1 text-[11px] font-bold text-amber-200 hover:text-white bg-amber-950/75 hover:bg-amber-900 border border-amber-400/50 rounded-full px-2.5 py-0.5 active:scale-95 transition-colors">
+                {isFullscreen ? <Minimize2 size={11} /> : <Maximize2 size={11} />}
+                <span>{isFullscreen ? 'EXIT FULL' : 'FULL SCREEN'}</span>
+              </button>
+              <button
+                type="button"
+                data-testid="start-layout-button"
+                onClick={() => {
+                  gameAudio.playCrispClick();
+                  setIsLayoutEditorOpen(true);
+                }}
+                className="flex items-center gap-1 text-[11px] font-bold text-cyan-200 hover:text-white bg-cyan-950/70 hover:bg-cyan-900 border border-cyan-400/50 rounded-full px-2.5 py-0.5 active:scale-95 transition-colors">
+                <SlidersHorizontal size={11} />
+                <span>LAYOUT</span>
+              </button>
+            </div>
 
-            <p className="text-amber-100/90 text-xs sm:text-sm text-center max-w-sm leading-snug">
+            <p className="text-amber-100/90 text-xs sm:text-sm text-center max-w-sm leading-snug [@media(max-height:380px)]:hidden">
               Master the Sabre &amp; Combat Knife, conserve scarce gunfire for shielded elites &amp;
               save Rani from Don Kaal across {totalLevels} zones!
             </p>
@@ -5340,13 +5892,22 @@ export default function App() {
                 type="button"
                 onClick={() => {
                   gameAudio.playConfirmSelect();
-                  initGame();
+                  if (showTouchControls) {
+                    void requestLandscapeFullscreen();
+                  }
+                  if (maxZoneUnlocked > 1) {
+                    startRun(maxZoneUnlocked, 0);
+                  } else {
+                    initGame();
+                  }
                 }}
                 autoFocus
                 data-testid="start-button"
                 className="w-full min-h-[48px] [@media(max-height:450px)]:min-h-[44px] bg-gradient-to-r from-amber-400 via-yellow-300 to-orange-400 hover:from-yellow-300 hover:to-amber-300 text-slate-950 px-4 py-2 rounded-xl font-black text-base sm:text-lg [@media(max-height:450px)]:text-sm tracking-wide transition-transform active:scale-95 flex items-center justify-center gap-2 shadow-lg focus-visible:ring-4 focus-visible:ring-white">
                 <Play size={20} />
-                <span>START MISSION</span>
+                <span>
+                  {maxZoneUnlocked > 1 ? `CONTINUE Z${maxZoneUnlocked}` : 'START MISSION'}
+                </span>
               </button>
 
               <button
@@ -5361,23 +5922,53 @@ export default function App() {
               </button>
             </div>
 
-            {/* Responsive 8-Zone Boss Stage Select Grid */}
-            <div className="w-full grid grid-cols-4 gap-1.5">
-              {LEVELS.map((lvl, idx) => (
-                <button
-                  key={lvl.id}
-                  type="button"
-                  onClick={() => {
-                    gameAudio.playConfirmSelect();
-                    startRun(idx + 1, 0);
-                  }}
-                  className="min-h-[40px] bg-[#24120b]/90 hover:bg-[#3c1f13] active:scale-95 border border-amber-400/40 hover:border-amber-300 rounded-lg px-1 py-1 text-center transition-colors focus-visible:ring-2 focus-visible:ring-amber-300">
-                  <div className="text-[11px] font-black text-amber-300">Z{lvl.id}</div>
-                  <div className="text-[9px] text-amber-100/80 truncate max-[400px]:hidden">
-                    {lvl.subtitle}
-                  </div>
-                </button>
-              ))}
+            {/* Responsive 8-Zone Sequential Stage Select Grid */}
+            <div className="w-full grid grid-cols-4 gap-1.5" data-testid="zone-select-grid">
+              {LEVELS.map((lvl, idx) => {
+                const isUnlocked = lvl.id <= maxZoneUnlocked;
+                const isCleared = lvl.id < maxZoneUnlocked;
+                return (
+                  <button
+                    key={lvl.id}
+                    type="button"
+                    disabled={!isUnlocked}
+                    data-testid={`zone-btn-${lvl.id}`}
+                    data-unlocked={isUnlocked ? 'true' : 'false'}
+                    title={
+                      isUnlocked
+                        ? `Play Zone ${lvl.id}: ${lvl.subtitle}`
+                        : `Complete Zone ${lvl.id - 1} to unlock`
+                    }
+                    onClick={() => {
+                      if (!isUnlocked) return;
+                      gameAudio.playConfirmSelect();
+                      if (showTouchControls) {
+                        void requestLandscapeFullscreen();
+                      }
+                      startRun(idx + 1, 0);
+                    }}
+                    className={`min-h-[40px] rounded-lg px-1 py-1 text-center transition-colors border focus-visible:ring-2 focus-visible:ring-amber-300 ${
+                      isUnlocked
+                        ? 'bg-[#24120b]/90 hover:bg-[#3c1f13] active:scale-95 border-amber-400/50 hover:border-amber-300 cursor-pointer'
+                        : 'bg-slate-950/75 border-slate-700/50 opacity-60 cursor-not-allowed'
+                    }`}>
+                    <div
+                      className={`flex items-center justify-center gap-0.5 text-[11px] font-black ${
+                        isUnlocked ? 'text-amber-300' : 'text-slate-400'
+                      }`}>
+                      <span>Z{lvl.id}</span>
+                      {!isUnlocked && <Lock size={10} className="text-slate-400" />}
+                      {isCleared && <Check size={10} className="text-emerald-400" />}
+                    </div>
+                    <div
+                      className={`text-[9px] truncate max-[400px]:hidden ${
+                        isUnlocked ? 'text-amber-100/80' : 'text-slate-500'
+                      }`}>
+                      {isUnlocked ? lvl.subtitle : 'Locked'}
+                    </div>
+                  </button>
+                );
+              })}
             </div>
           </div>
         </MenuOverlay>
@@ -5400,7 +5991,7 @@ export default function App() {
       )}
 
       {/* PAUSE / GAME MENU OVERLAY */}
-      {isGameMenuOpen && !isHowToPlayOpen && (
+      {isGameMenuOpen && !isHowToPlayOpen && !isLayoutEditorOpen && (
         <MenuOverlay tone="neutral" zIndex={40}>
           <div className="w-full max-w-md max-h-[calc(100dvh-16px)] overflow-y-auto flex flex-col items-center bg-slate-950 border-2 border-amber-500/80 rounded-2xl p-5 [@media(max-height:450px)]:p-3 gap-3 [@media(max-height:450px)]:gap-1.5 shadow-2xl">
             <h2 className="font-display text-3xl sm:text-4xl [@media(max-height:450px)]:text-2xl leading-tight text-amber-400">
@@ -5422,8 +6013,9 @@ export default function App() {
             <div className="w-full grid grid-cols-2 gap-2 [@media(max-height:450px)]:gap-1.5">
               <button
                 type="button"
-                onClick={() => {
+                onClick={async () => {
                   gameAudio.playCrispClick();
+                  await playgamaBridge.showInterstitial('retry_zone');
                   setIsGameMenuOpen(false);
                   startRun(gameStateRef.current.level, levelStartScoreRef.current);
                 }}
@@ -5434,8 +6026,9 @@ export default function App() {
 
               <button
                 type="button"
-                onClick={() => {
+                onClick={async () => {
                   gameAudio.playCrispClick();
+                  await playgamaBridge.showInterstitial('back_to_menu');
                   setIsGameMenuOpen(false);
                   setIsHowToPlayOpen(false);
                   setBossMusicActive(false);
@@ -5496,13 +6089,76 @@ export default function App() {
                   gameAudio.playCrispClick();
                   setReduceMotion((r) => !r);
                 }}
-                className="col-span-2 min-h-[44px] bg-slate-800 hover:bg-slate-700 text-sky-300 border border-sky-500/40 px-3 py-2 rounded-xl font-bold text-sm flex items-center justify-center gap-1.5 active:scale-95 focus-visible:ring-2 focus-visible:ring-sky-300">
+                className="min-h-[44px] bg-slate-800 hover:bg-slate-700 text-sky-300 border border-sky-500/40 px-3 py-2 rounded-xl font-bold text-sm flex items-center justify-center gap-1.5 active:scale-95 focus-visible:ring-2 focus-visible:ring-sky-300">
                 <Sparkles size={16} />
-                <span>Reduce Shake / Flash: {reduceMotion ? 'On' : 'Off'}</span>
+                <span>Motion: {reduceMotion ? 'Calm' : 'Full'}</span>
               </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  gameAudio.playCrispClick();
+                  void toggleFullscreen();
+                }}
+                className="min-h-[44px] bg-slate-800 hover:bg-slate-700 text-amber-300 border border-amber-500/50 px-3 py-2 rounded-xl font-bold text-sm flex items-center justify-center gap-1.5 active:scale-95 focus-visible:ring-2 focus-visible:ring-amber-300">
+                {isFullscreen ? <Minimize2 size={16} /> : <Maximize2 size={16} />}
+                <span>{isFullscreen ? 'Exit Full' : 'Full Screen'}</span>
+              </button>
+
+              <button
+                type="button"
+                data-testid="menu-layout-button"
+                onClick={() => {
+                  gameAudio.playCrispClick();
+                  setIsLayoutEditorOpen(true);
+                }}
+                className="col-span-2 min-h-[44px] bg-gradient-to-r from-cyan-950/90 to-slate-800 hover:from-cyan-900 hover:to-slate-700 text-cyan-200 border border-cyan-400/60 px-3 py-2 rounded-xl font-bold text-sm flex items-center justify-center gap-2 active:scale-95 focus-visible:ring-2 focus-visible:ring-cyan-300">
+                <SlidersHorizontal size={16} />
+                <span>Customize Action Layout</span>
+              </button>
+
+              {bridgeState.isRewardedSupported && (
+                <button
+                  type="button"
+                  data-testid="menu-rewarded-ad-button"
+                  onClick={async () => {
+                    gameAudio.playConfirmSelect();
+                    const ok = await playgamaBridge.showRewarded('supply_drop');
+                    if (ok) {
+                      grantRewardedSupplyDrop();
+                    } else {
+                      showToastMessage('Rewarded ad unavailable right now');
+                    }
+                  }}
+                  className="col-span-2 min-h-[44px] bg-gradient-to-r from-emerald-500/90 to-teal-400/90 hover:from-emerald-400 hover:to-teal-300 text-slate-950 px-3 py-2 rounded-xl font-black text-xs sm:text-sm flex items-center justify-center gap-2 active:scale-95 focus-visible:ring-2 focus-visible:ring-white">
+                  <Sparkles size={16} />
+                  <span>SUPPLY DROP: +50% HP &amp; FULL AMMO (WATCH AD)</span>
+                </button>
+              )}
             </div>
           </div>
         </MenuOverlay>
+      )}
+
+      {/* CUSTOM ACTION BUTTON LAYOUT EDITOR OVERLAY */}
+      {isLayoutEditorOpen && (
+        <LayoutCustomizerOverlay
+          initialLayout={controlLayout}
+          equippedGunId={hud.gunId}
+          swordTier={hud.swordTier}
+          viewportHeight={layoutViewportH}
+          onSave={handleSaveControlLayout}
+          onCancel={() => setIsLayoutEditorOpen(false)}
+        />
+      )}
+
+      {/* SAVED LAYOUT TOAST */}
+      {layoutToast && (
+        <div
+          data-testid="layout-saved-toast"
+          className="pointer-events-none fixed bottom-4 left-1/2 -translate-x-1/2 z-[60] rounded-full bg-emerald-500/95 text-slate-950 font-black text-xs px-4 py-1.5 shadow-xl border border-emerald-200">
+          {layoutToast}
+        </div>
       )}
 
       {/* HOW TO PLAY SUB-OVERLAY */}
@@ -5576,7 +6232,11 @@ export default function App() {
                   onClick={async () => {
                     gameAudio.playConfirmSelect();
                     const ok = await playgamaBridge.showRewarded('second_wind');
-                    if (ok) reviveInPlace();
+                    if (ok) {
+                      reviveInPlace();
+                    } else {
+                      showToastMessage('Rewarded ad unavailable right now');
+                    }
                   }}
                   className="col-span-full w-full min-h-[48px] bg-gradient-to-r from-emerald-500 to-teal-400 hover:from-emerald-400 hover:to-teal-300 text-slate-950 px-4 py-2.5 rounded-xl font-black text-base flex items-center justify-center gap-2 active:scale-95 focus-visible:ring-4 focus-visible:ring-white">
                   <Sparkles size={18} />
@@ -5641,8 +6301,9 @@ export default function App() {
               type="button"
               autoFocus
               data-testid="start-button"
-              onClick={() => {
+              onClick={async () => {
                 gameAudio.playConfirmSelect();
+                await playgamaBridge.showInterstitial('between_runs');
                 resetGame();
               }}
               className="w-full min-h-[48px] bg-gradient-to-r from-amber-400 to-yellow-300 hover:from-yellow-300 hover:to-amber-300 text-slate-950 px-4 py-2.5 rounded-xl font-black text-base flex items-center justify-center gap-2 active:scale-95 focus-visible:ring-4 focus-visible:ring-white">
@@ -5657,168 +6318,139 @@ export default function App() {
 }
 
 function SheruLogoEmblem() {
+  const uid = useId().replace(/:/g, '');
+  const shieldBg = `${uid}-sbg`;
+  const goldRim = `${uid}-grim`;
+  const maneGrad = `${uid}-mane`;
+  const steelGrad = `${uid}-steel`;
   return (
-    <div className="relative w-[132px] h-[94px] flex items-center justify-center overflow-hidden animate-sheru-float">
-      {/* Rotating Warm Sunburst Halo Behind Emblem */}
+    <div className="relative w-[166px] h-[112px] flex items-center justify-center overflow-hidden animate-sheru-float">
+      {/* Dual Sunburst Halo Rings */}
       <svg
-        width="92"
-        height="92"
-        viewBox="0 0 92 92"
-        className="absolute opacity-60 animate-sheru-halo pointer-events-none">
-        <circle cx="46" cy="46" r="41" fill="none" stroke="#fbbf24" strokeWidth="1.8" strokeDasharray="7 6" />
-        <circle cx="46" cy="46" r="34" fill="none" stroke="#fb7185" strokeWidth="1.2" strokeDasharray="3 9" />
+        width="110"
+        height="110"
+        viewBox="0 0 110 110"
+        className="absolute opacity-75 animate-sheru-halo pointer-events-none">
+        <circle cx="55" cy="55" r="49" fill="none" stroke="#fbbf24" strokeWidth="1.8" strokeDasharray="9 5" />
+        <circle cx="55" cy="55" r="41" fill="none" stroke="#fb7185" strokeWidth="1.4" strokeDasharray="3 8" />
+        <polygon points="55,1 58,9 55,14 52,9" fill="#fef08a" />
+        <polygon points="55,109 58,101 55,96 52,101" fill="#fef08a" />
+        <polygon points="1,55 9,52 14,55 9,58" fill="#fb923c" />
+        <polygon points="109,55 101,52 96,55 101,58" fill="#fb923c" />
       </svg>
 
-      {/* Diagonal Gleam Sweep Overlay */}
-      <div className="pointer-events-none absolute inset-y-2 left-0 w-7 bg-gradient-to-r from-transparent via-amber-100/50 to-transparent animate-sheru-gleam" />
+      {/* Specular Sheen Sweep */}
+      <div className="pointer-events-none absolute inset-y-1 left-0 w-9 bg-gradient-to-r from-transparent via-amber-100/55 to-transparent animate-sheru-gleam z-20" />
 
-      <svg width="118" height="84" viewBox="0 0 118 84" className="relative z-10 drop-shadow-[0_4px_14px_rgba(245,158,11,0.55)]">
-        {/* Crossed Sword & Tactical Pistol Behind Crest */}
-        <g stroke="#e2e8f0" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-          <line x1="20" y1="70" x2="96" y2="12" stroke="#f8fafc" strokeWidth="4" />
-          <line x1="20" y1="70" x2="96" y2="12" stroke="#fbbf24" strokeWidth="1.5" />
-          <line x1="26" y1="54" x2="38" y2="66" stroke="#fbbf24" strokeWidth="4" />
-          <path d="M95 66 L26 20 L32 14 L98 56 Z" fill="#451a03" stroke="#fbbf24" strokeWidth="1.8" />
-          <path d="M84 59 L92 73 L82 75 L76 62 Z" fill="#291208" stroke="#fbbf24" strokeWidth="1.8" />
+      <svg
+        width="156"
+        height="104"
+        viewBox="0 0 156 104"
+        className="relative z-10 drop-shadow-[0_6px_18px_rgba(245,158,11,0.6)]">
+        <defs>
+          <radialGradient id={shieldBg} cx="50%" cy="38%" r="65%">
+            <stop offset="0%" stopColor="#7f1d1d" />
+            <stop offset="55%" stopColor="#3b0f0c" />
+            <stop offset="100%" stopColor="#140705" />
+          </radialGradient>
+          <linearGradient id={goldRim} x1="0%" y1="0%" x2="100%" y2="100%">
+            <stop offset="0%" stopColor="#fef9c3" />
+            <stop offset="35%" stopColor="#fbbf24" />
+            <stop offset="70%" stopColor="#d97706" />
+            <stop offset="100%" stopColor="#78350f" />
+          </linearGradient>
+          <linearGradient id={maneGrad} x1="50%" y1="0%" x2="50%" y2="100%">
+            <stop offset="0%" stopColor="#fde047" />
+            <stop offset="45%" stopColor="#f59e0b" />
+            <stop offset="100%" stopColor="#b45309" />
+          </linearGradient>
+          <linearGradient id={steelGrad} x1="0%" y1="0%" x2="100%" y2="100%">
+            <stop offset="0%" stopColor="#ffffff" />
+            <stop offset="50%" stopColor="#cbd5e1" />
+            <stop offset="100%" stopColor="#475569" />
+          </linearGradient>
+        </defs>
+
+        {/* Crossed Hero Sabre (SW -> NE) */}
+        <g>
+          <path d="M22 86 L124 10 L132 14 L29 90 Z" fill={`url(#${steelGrad})`} stroke="#0f172a" strokeWidth="1.5" />
+          <path d="M26 87 L128 12" stroke="#fef08a" strokeWidth="1.2" opacity="0.85" />
+          <path d="M26 67 L43 84 L39 88 L22 71 Z" fill={`url(#${goldRim})`} stroke="#1e293b" strokeWidth="1" />
+          <circle cx="21" cy="89" r="4.5" fill={`url(#${goldRim})`} stroke="#451a03" strokeWidth="1.2" />
         </g>
 
-        {/* Gold Shield Crest Backing */}
-        <polygon
-          points="59,4 88,16 84,56 59,78 34,56 30,16"
-          fill="#2d140c"
-          stroke="#fbbf24"
-          strokeWidth="3"
+        {/* Crossed Golden Pistol (NW -> SE) */}
+        <g>
+          <path
+            d="M32 14 L106 60 L102 68 L84 57 L78 72 L67 66 L73 50 L27 22 Z"
+            fill={`url(#${goldRim})`}
+            stroke="#1e0b05"
+            strokeWidth="1.6"
+          />
+          <line x1="34" y1="18" x2="96" y2="57" stroke="#fef9c3" strokeWidth="1.5" opacity="0.85" />
+          <polygon points="106,62 128,74 114,72 119,82 104,70" fill="#fef08a" opacity="0.9" />
+        </g>
+
+        {/* Sculpted Beveled Heraldic Shield */}
+        <path
+          d="M78 5 L117 19 L112 64 C110 78 96 92 78 99 C60 92 46 78 44 64 L39 19 Z"
+          fill={`url(#${shieldBg})`}
+          stroke={`url(#${goldRim})`}
+          strokeWidth="4"
+          strokeLinejoin="round"
         />
-        <polygon
-          points="59,9 83,19 80,53 59,72 38,53 35,19"
+        <path
+          d="M78 12 L110 23 L106 62 C104 73 92 84 78 91 C64 84 52 73 50 62 L46 23 Z"
           fill="none"
-          stroke="#fef08a"
+          stroke="#fde68a"
           strokeWidth="1"
-          opacity="0.6"
+          opacity="0.55"
+        />
+        <circle cx="46" cy="23" r="2" fill="#fef08a" />
+        <circle cx="110" cy="23" r="2" fill="#fef08a" />
+
+        {/* Layered Roaring Lion Flame Mane */}
+        <polygon
+          points="78,13 86,21 97,17 97,29 107,33 100,43 106,54 95,58 92,70 78,76 64,70 61,58 50,54 56,43 49,33 59,29 59,17 70,21"
+          fill={`url(#${maneGrad})`}
+          stroke="#451a03"
+          strokeWidth="1.6"
+          strokeLinejoin="round"
+        />
+        <polygon
+          points="78,20 90,27 94,42 87,58 78,65 69,58 62,42 66,27"
+          fill="#92400e"
+          opacity="0.32"
         />
 
-        {/* Metallic Gold & Ivory Lion Mane */}
-        <polygon
-          points="59,12 75,20 79,36 72,54 59,62 46,54 39,36 43,20"
-          fill="#f59e0b"
-          stroke="#fef08a"
-          strokeWidth="1.5"
-        />
-        {/* Lion Face */}
-        <polygon
-          points="59,19 70,26 70,42 59,52 48,42 48,26"
+        {/* Pointed Royal Ears */}
+        <polygon points="59,22 67,27 61,34" fill="#fde047" stroke="#78350f" strokeWidth="1" />
+        <polygon points="97,22 89,27 95,34" fill="#fde047" stroke="#78350f" strokeWidth="1" />
+
+        {/* Sculpted Lion Face & Brow */}
+        <path
+          d="M78 24 L91 31 L90 49 L85 59 L78 63 L71 59 L66 49 L65 31 Z"
           fill="#fffbeb"
+          stroke="#d97706"
+          strokeWidth="1.2"
         />
-        {/* Lion Ears */}
-        <polygon points="44,18 50,22 45,27" fill="#fbbf24" />
-        <polygon points="74,18 68,22 73,27" fill="#fbbf24" />
+        {/* Royal Forehead Gem */}
+        <polygon points="78,25 81,29 78,33 75,29" fill="#e11d48" stroke="#fef08a" strokeWidth="0.8" />
 
-        {/* Black Aviator Sunglasses */}
-        <path d="M46,29 L57,29 L55,37 L48,37 Z" fill="#09090b" stroke="#fbbf24" strokeWidth="1.2" />
-        <path d="M61,29 L72,29 L70,37 L63,37 Z" fill="#09090b" stroke="#fbbf24" strokeWidth="1.2" />
-        <line x1="57" y1="30" x2="61" y2="30" stroke="#fbbf24" strokeWidth="1.5" />
-        <line x1="49" y1="31" x2="53" y2="31" stroke="#ffffff" strokeWidth="1.5" />
-        <line x1="64" y1="31" x2="68" y2="31" stroke="#ffffff" strokeWidth="1.5" />
+        {/* Sleek Aviator Sunglasses + Chrome Reflections */}
+        <path d="M62 34 L76 34 L74 44 L64 43 Z" fill="#09090b" stroke="#fbbf24" strokeWidth="1.4" />
+        <path d="M80 34 L94 34 L92 43 L82 44 Z" fill="#09090b" stroke="#fbbf24" strokeWidth="1.4" />
+        <path d="M75 35 H81" stroke="#fef08a" strokeWidth="1.8" strokeLinecap="round" />
+        <line x1="65" y1="36" x2="71" y2="39" stroke="#ffffff" strokeWidth="1.8" strokeLinecap="round" opacity="0.9" />
+        <line x1="83" y1="36" x2="89" y2="39" stroke="#ffffff" strokeWidth="1.8" strokeLinecap="round" opacity="0.9" />
 
-        {/* Muzzle & Crimson Nose */}
-        <polygon points="56,40 62,40 59,44" fill="#be123c" />
-        <path d="M53,47 Q59,51 65,47" fill="none" stroke="#451a03" strokeWidth="1.8" strokeLinecap="round" />
+        {/* Ruby Nose Crest, Snout & Roaring Fang Jaw */}
+        <polygon points="74,46 82,46 78,51" fill="#be123c" />
+        <path d="M70 54 Q78 51 86 54 Q78 61 70 54 Z" fill="#1c0a05" />
+        <polygon points="72,54 74,58 75.5,54" fill="#ffffff" />
+        <polygon points="80.5,54 82,58 84,54" fill="#ffffff" />
+        <path d="M74 61 L78 68 L82 61" fill="#f59e0b" />
       </svg>
     </div>
-  );
-}
-
-function SwordIcon({size = 16}: {size?: number}) {
-  return (
-    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
-      <path d="M14.5 17.5L3 6V3h3l11.5 11.5" />
-      <path d="M13 19l6-6" />
-      <path d="M16 16l4 4" />
-      <path d="M19 21l2-2" />
-    </svg>
-  );
-}
-
-function KnifeIcon({size = 16}: {size?: number}) {
-  return (
-    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
-      <path d="M4 20l5-5" />
-      <path d="M7 13l4 4" />
-      <path d="M9.5 14.5L19 5c1.2-1.2 2-1.5 2-1.5s-.3 3.2-2.5 5.5L13 14.5" />
-    </svg>
-  );
-}
-
-function FirearmIcon({gunId, size = 18}: {gunId: GunId; size?: number}) {
-  if (gunId === 'syndicate_smg') {
-    return (
-      <svg width={size} height={size} viewBox="0 0 24 24" fill="none">
-        <rect x="2" y="9" width="3" height="4" fill="#475569" />
-        <rect x="4" y="8" width="14" height="5" rx="0.8" fill="#334155" stroke="#eab308" strokeWidth="1" />
-        <rect x="11" y="9.5" width="5" height="1.5" fill="#38bdf8" />
-        <rect x="8" y="6" width="4" height="2" fill="#0f172a" />
-        <rect x="18" y="9" width="4" height="3" fill="#1e293b" />
-        <path d="M11 13h3l1.5 6h-3z" fill="#334155" stroke="#fbbf24" strokeWidth="0.8" />
-        <rect x="15.5" y="13" width="2.5" height="5" fill="#1e293b" />
-        <path d="M6 13l-1.5 5H7l1-5z" fill="#0f172a" />
-      </svg>
-    );
-  }
-  if (gunId === 'heavy_shotgun') {
-    return (
-      <svg width={size} height={size} viewBox="0 0 24 24" fill="none">
-        <path d="M1 12l5-2v4l-4 3z" fill="#1e293b" stroke="#eab308" strokeWidth="0.8" />
-        <rect x="5" y="9" width="9" height="4.5" fill="#334155" stroke="#0f172a" strokeWidth="0.8" />
-        <rect x="7" y="10.5" width="5" height="1.5" fill="#f97316" />
-        <rect x="14" y="9" width="9" height="2.2" fill="#64748b" />
-        <rect x="14" y="11.5" width="8" height="2" fill="#1e293b" />
-        <rect x="13" y="11.5" width="6" height="3" fill="#92400e" stroke="#fbbf24" strokeWidth="0.6" />
-        <path d="M5 13.5l-1 4h2.5l1-4z" fill="#0f172a" />
-      </svg>
-    );
-  }
-  if (gunId === 'marksman_rifle') {
-    return (
-      <svg width={size} height={size} viewBox="0 0 24 24" fill="none">
-        <path d="M1 11h4v3l-4 1.5z" fill="#1e293b" stroke="#eab308" strokeWidth="0.8" />
-        <rect x="5" y="10" width="11" height="4" fill="#334155" stroke="#0f172a" strokeWidth="0.8" />
-        <rect x="10" y="11.2" width="5" height="1.3" fill="#34d399" />
-        <rect x="16" y="10.8" width="7" height="2" fill="#94a3b8" />
-        <rect x="7" y="6.5" width="7" height="2.5" rx="0.6" fill="#0f172a" stroke="#eab308" strokeWidth="0.8" />
-        <rect x="12.5" y="7" width="1.5" height="1.5" fill="#34d399" />
-        <rect x="9.5" y="14" width="3" height="4" fill="#334155" />
-        <path d="M6.5 14l-1.5 4h2l1.2-4z" fill="#0f172a" />
-      </svg>
-    );
-  }
-  return (
-    <svg width={size} height={size} viewBox="0 0 24 24" fill="none">
-      <rect x="4" y="7" width="16" height="4.5" rx="0.6" fill="#f59e0b" stroke="#0f172a" strokeWidth="0.9" />
-      <rect x="5" y="7.5" width="13" height="1.4" fill="#fef08a" />
-      <rect x="11" y="8" width="3.5" height="1.5" fill="#1e293b" />
-      <rect x="5" y="11.5" width="13" height="1.8" fill="#334155" />
-      <path d="M6 13l-1.5 6H9l1.2-6z" fill="#1e293b" stroke="#eab308" strokeWidth="0.8" />
-      <rect x="10.5" y="13" width="3" height="2.5" stroke="#1e293b" strokeWidth="1" fill="none" />
-    </svg>
-  );
-}
-
-function DodgeIcon({size = 16}: {size?: number}) {
-  return (
-    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
-      <path d="M13 4l6 8-6 8" />
-      <path d="M5 12h14" />
-      <path d="M5 7h4" />
-      <path d="M5 17h4" />
-    </svg>
-  );
-}
-
-function JumpIcon({size = 16}: {size?: number}) {
-  return (
-    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round">
-      <path d="M12 19V5" />
-      <path d="M5 12l7-7 7 7" />
-    </svg>
   );
 }
