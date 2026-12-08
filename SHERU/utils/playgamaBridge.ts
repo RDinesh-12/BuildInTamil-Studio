@@ -6,12 +6,21 @@ export interface PlaygamaSaveData {
   highScore: number;
 }
 
+export type AdPhase = 'idle' | 'loading' | 'opened';
+
 export interface BridgeSnapshot {
   initialized: boolean;
   platformId: string;
   platformAudioEnabled: boolean;
   platformPaused: boolean;
   adShowing: boolean;
+  adPhase: AdPhase;
+  adActionLabel: string | null;
+  adCountdownSec: number;
+  adWaitTotalSec: number;
+  adWaitProgressPct: number;
+  interstitialCooldownSec: number;
+  rewardRetryCooldownSec: number;
   isBannerSupported: boolean;
   isInterstitialSupported: boolean;
   isRewardedSupported: boolean;
@@ -37,6 +46,13 @@ class SheruPlaygamaController {
     platformAudioEnabled: true,
     platformPaused: false,
     adShowing: false,
+    adPhase: 'idle',
+    adActionLabel: null,
+    adCountdownSec: 0,
+    adWaitTotalSec: 0,
+    adWaitProgressPct: 0,
+    interstitialCooldownSec: 0,
+    rewardRetryCooldownSec: 0,
     isBannerSupported: false,
     isInterstitialSupported: false,
     isRewardedSupported: false,
@@ -46,7 +62,29 @@ class SheruPlaygamaController {
   private gameReadySent = false;
   private gameplayActive = false;
   private bannerVisible = false;
+  private adRequestInFlight = false;
+  private adPostCloseGraceUntil = 0;
+  private interstitialCooldownTimer = 0;
+  private rewardCooldownTimer = 0;
   private listeners = new Set<Listener>();
+
+  private exitFullscreenSyncIfActive() {
+    if (typeof document === 'undefined') return;
+    const doc = document as Document & {
+      webkitFullscreenElement?: Element | null;
+      webkitExitFullscreen?: () => Promise<void> | void;
+    };
+    if (!document.fullscreenElement && !doc.webkitFullscreenElement) return;
+    try {
+      if (document.exitFullscreen) {
+        void document.exitFullscreen().catch(() => {});
+      } else if (doc.webkitExitFullscreen) {
+        void doc.webkitExitFullscreen();
+      }
+    } catch {
+      // ignore browser exit errors
+    }
+  }
 
   private getBridge(): any | null {
     if (typeof window === 'undefined') return null;
@@ -99,11 +137,17 @@ class SheruPlaygamaController {
         const rewardEvent = b.EVENT_NAME?.REWARDED_STATE_CHANGED ?? 'rewarded_state_changed';
 
         this.snapshot = {
+          ...this.snapshot,
           initialized: Boolean(b.isInitialized),
           platformId: String(b.platform?.id ?? 'mock'),
           platformAudioEnabled: b.platform?.isAudioEnabled !== false,
           platformPaused: Boolean(b.platform?.isPaused),
           adShowing: false,
+          adPhase: 'idle',
+          adActionLabel: null,
+          adCountdownSec: 0,
+          adWaitTotalSec: 0,
+          adWaitProgressPct: 0,
           isBannerSupported: Boolean(b.advertisement?.isBannerSupported),
           isInterstitialSupported: Boolean(b.advertisement?.isInterstitialSupported),
           isRewardedSupported: Boolean(b.advertisement?.isRewardedSupported),
@@ -123,24 +167,65 @@ class SheruPlaygamaController {
         });
 
         bind(b.platform, pauseEvent, (isPaused: boolean) => {
-          this.snapshot.platformPaused = Boolean(isPaused);
+          if (!isPaused) {
+            this.snapshot.platformPaused = false;
+            this.emit();
+            return;
+          }
+          // Ignore transient blur-driven pauses while an ad is in flight or immediately after closing an ad when tab is visible
+          if (
+            this.adRequestInFlight ||
+            Date.now() < this.adPostCloseGraceUntil ||
+            (typeof document !== 'undefined' && document.visibilityState === 'visible' && !b.platform?.isPaused)
+          ) {
+            return;
+          }
+          this.snapshot.platformPaused = true;
           this.emit();
         });
 
         bind(b.platform, visEvent, (state: string) => {
+          // Only treat visibility as paused if the page itself is truly hidden (not iframe focus loss to parent ad overlay)
           if (state === 'hidden') {
-            this.snapshot.platformPaused = true;
-            this.emit();
-          } else if (state === 'visible' && !b.platform?.isPaused) {
+            if (typeof document !== 'undefined' && document.visibilityState === 'hidden') {
+              this.snapshot.platformPaused = true;
+              this.emit();
+            }
+          } else if (state === 'visible') {
             this.snapshot.platformPaused = false;
             this.emit();
           }
         });
 
+        if (typeof document !== 'undefined') {
+          document.addEventListener('visibilitychange', () => {
+            if (document.visibilityState === 'hidden') {
+              this.snapshot.platformPaused = true;
+              this.emit();
+            } else if (document.visibilityState === 'visible' && !this.adRequestInFlight) {
+              this.snapshot.platformPaused = false;
+              this.emit();
+            }
+          });
+        }
+
         const handleAdState = (state: string) => {
-          const active = state === 'opening' || state === 'opened';
-          if (this.snapshot.adShowing !== active) {
-            this.snapshot.adShowing = active;
+          const isOpen = state === 'opening' || state === 'opened';
+          const isLoad = state === 'loading';
+          const nextPhase: AdPhase = isOpen ? 'opened' : isLoad ? 'loading' : 'idle';
+          const nextShowing = isOpen || isLoad || this.adRequestInFlight;
+          if (
+            this.snapshot.adShowing !== nextShowing ||
+            this.snapshot.adPhase !== nextPhase
+          ) {
+            this.snapshot.adShowing = nextShowing;
+            this.snapshot.adPhase = nextPhase;
+            if (!nextShowing) {
+              this.snapshot.adActionLabel = null;
+              this.snapshot.adCountdownSec = 0;
+              this.snapshot.adWaitTotalSec = 0;
+              this.snapshot.adWaitProgressPct = 0;
+            }
             this.emit();
           }
         };
@@ -234,139 +319,232 @@ class SheruPlaygamaController {
     }
   }
 
-  async showInterstitial(placement = 'between_runs'): Promise<boolean> {
-    const b = this.getBridge();
-    if (!b || !b.isInitialized || !b.advertisement?.isInterstitialSupported) {
-      return false;
-    }
-    const state = b.advertisement.interstitialState;
-    if (state === 'opening' || state === 'opened' || state === 'loading') {
-      return false;
+  private startCooldown(kind: 'interstitial' | 'reward', seconds: number) {
+    const cleanSec = Math.max(0, Math.round(seconds));
+    const isInter = kind === 'interstitial';
+    const activeTimer = isInter ? this.interstitialCooldownTimer : this.rewardCooldownTimer;
+    if (activeTimer) {
+      window.clearInterval(activeTimer);
     }
 
-    return new Promise<boolean>((resolve) => {
-      let opened = false;
-      let settled = false;
-      const evtName =
-        b.EVENT_NAME?.INTERSTITIAL_STATE_CHANGED ?? 'interstitial_state_changed';
+    const setField = (val: number) => {
+      if (isInter) this.snapshot.interstitialCooldownSec = val;
+      else this.snapshot.rewardRetryCooldownSec = val;
+    };
+    const clearTimerRef = () => {
+      if (isInter) this.interstitialCooldownTimer = 0;
+      else this.rewardCooldownTimer = 0;
+    };
 
-      let loadingTimer = 0;
-      let maxTimer = 0;
+    setField(cleanSec);
+    this.emit();
+    if (cleanSec <= 0) {
+      clearTimerRef();
+      return;
+    }
 
-      const finish = (ok: boolean) => {
-        if (settled) return;
-        settled = true;
-        if (loadingTimer) window.clearTimeout(loadingTimer);
-        if (maxTimer) window.clearTimeout(maxTimer);
-        this.snapshot.adShowing = false;
-        this.emit();
-        if (typeof b.advertisement.off === 'function') {
-          b.advertisement.off(evtName, onState);
-        }
-        resolve(ok);
-      };
-
-      const onState = (nextState: string) => {
-        if (nextState === 'opening' || nextState === 'opened') {
-          opened = true;
-          if (loadingTimer) {
-            window.clearTimeout(loadingTimer);
-            loadingTimer = 0;
-          }
-          if (!this.snapshot.adShowing) {
-            this.snapshot.adShowing = true;
-            this.emit();
-          }
-        } else if (nextState === 'closed') {
-          finish(true);
-        } else if (nextState === 'failed') {
-          finish(false);
-        }
-      };
-
-      loadingTimer = window.setTimeout(() => {
-        if (!opened) finish(false);
-      }, 4500);
-      maxTimer = window.setTimeout(() => finish(opened), 65000);
-
-      try {
-        if (typeof b.advertisement.on === 'function') {
-          b.advertisement.on(evtName, onState);
-        }
-        this.snapshot.adShowing = true;
-        this.emit();
-        b.advertisement.showInterstitial(placement);
-      } catch {
-        finish(false);
+    const timerId = window.setInterval(() => {
+      const cur = isInter
+        ? this.snapshot.interstitialCooldownSec
+        : this.snapshot.rewardRetryCooldownSec;
+      if (cur <= 1) {
+        setField(0);
+        window.clearInterval(timerId);
+        clearTimerRef();
+      } else {
+        setField(cur - 1);
       }
-    });
+      this.emit();
+    }, 1000);
+
+    if (isInter) this.interstitialCooldownTimer = timerId;
+    else this.rewardCooldownTimer = timerId;
   }
 
-  async showRewarded(placement = 'second_wind'): Promise<boolean> {
+  private runAdWithCountdown(
+    kind: 'interstitial' | 'reward',
+    placement: string,
+    actionLabel: string,
+    waitMs = 8000,
+  ): Promise<boolean> {
     const b = this.getBridge();
-    if (!b || !b.isInitialized || !b.advertisement?.isRewardedSupported) {
-      return false;
+    if (!b || !b.isInitialized || this.adRequestInFlight) {
+      return Promise.resolve(false);
     }
-    const state = b.advertisement.rewardedState;
+    const adv = b.advertisement;
+    const isSupported =
+      kind === 'interstitial'
+        ? Boolean(adv?.isInterstitialSupported)
+        : Boolean(adv?.isRewardedSupported);
+    if (!isSupported) {
+      return Promise.resolve(false);
+    }
+
+    const curState =
+      kind === 'interstitial' ? adv.interstitialState : adv.rewardedState;
     if (
-      state === 'opening' ||
-      state === 'opened' ||
-      state === 'loading' ||
-      state === 'rewarded'
+      curState === 'opening' ||
+      curState === 'opened' ||
+      curState === 'rewarded'
     ) {
-      return false;
+      return Promise.resolve(false);
     }
 
     return new Promise<boolean>((resolve) => {
-      let rewarded = false;
       let opened = false;
+      let rewarded = false;
       let settled = false;
-      const evtName = b.EVENT_NAME?.REWARDED_STATE_CHANGED ?? 'rewarded_state_changed';
+      const evtName =
+        kind === 'interstitial'
+          ? b.EVENT_NAME?.INTERSTITIAL_STATE_CHANGED ?? 'interstitial_state_changed'
+          : b.EVENT_NAME?.REWARDED_STATE_CHANGED ?? 'rewarded_state_changed';
 
+      const totalSec = Math.max(1, Math.ceil(waitMs / 1000));
+      const deadline = Date.now() + waitMs;
+      let tickTimer = 0;
       let loadingTimer = 0;
+      let closeGraceTimer = 0;
       let maxTimer = 0;
+
+      const clearLoadingTimers = () => {
+        if (tickTimer) {
+          window.clearInterval(tickTimer);
+          tickTimer = 0;
+        }
+        if (loadingTimer) {
+          window.clearTimeout(loadingTimer);
+          loadingTimer = 0;
+        }
+        if (closeGraceTimer) {
+          window.clearTimeout(closeGraceTimer);
+          closeGraceTimer = 0;
+        }
+      };
 
       const finish = (ok: boolean) => {
         if (settled) return;
         settled = true;
-        if (loadingTimer) window.clearTimeout(loadingTimer);
+        clearLoadingTimers();
         if (maxTimer) window.clearTimeout(maxTimer);
+        this.adRequestInFlight = false;
+        this.adPostCloseGraceUntil = Date.now() + 900;
         this.snapshot.adShowing = false;
-        this.emit();
-        if (typeof b.advertisement.off === 'function') {
-          b.advertisement.off(evtName, onState);
+        this.snapshot.adPhase = 'idle';
+        this.snapshot.adActionLabel = null;
+        this.snapshot.adCountdownSec = 0;
+        this.snapshot.adWaitTotalSec = 0;
+        this.snapshot.adWaitProgressPct = 0;
+        if (typeof document === 'undefined' || document.visibilityState !== 'hidden') {
+          this.snapshot.platformPaused = false;
+          this.snapshot.platformAudioEnabled = b.platform?.isAudioEnabled !== false;
         }
+        this.emit();
+
+        if (typeof adv.off === 'function') {
+          adv.off(evtName, onState);
+        }
+
+        // Restore iframe focus so Playgama SDK's visibility aggregator leaves pause state immediately after parent ad closes
+        if (
+          typeof window !== 'undefined' &&
+          typeof document !== 'undefined' &&
+          document.visibilityState === 'visible'
+        ) {
+          try {
+            window.focus();
+            window.dispatchEvent(new Event('focus'));
+          } catch {
+            // ignore
+          }
+          window.setTimeout(() => {
+            if (!this.adRequestInFlight && document.visibilityState === 'visible') {
+              this.snapshot.platformPaused = false;
+              try {
+                window.focus();
+                window.dispatchEvent(new Event('focus'));
+              } catch {
+                // ignore
+              }
+              this.emit();
+            }
+          }, 120);
+        }
+
         resolve(ok);
       };
 
       const onState = (nextState: string) => {
         if (nextState === 'opening' || nextState === 'opened') {
           opened = true;
-          if (loadingTimer) {
-            window.clearTimeout(loadingTimer);
-            loadingTimer = 0;
-          }
-        } else if (nextState === 'rewarded') {
+          clearLoadingTimers();
+          this.snapshot.adShowing = true;
+          this.snapshot.adPhase = 'opened';
+          this.snapshot.adCountdownSec = 0;
+          this.snapshot.adWaitProgressPct = 0;
+          this.emit();
+        } else if (kind === 'reward' && nextState === 'rewarded') {
           rewarded = true;
+          if (closeGraceTimer) {
+            finish(true);
+          }
         } else if (nextState === 'closed') {
-          finish(rewarded);
+          if (kind === 'interstitial') {
+            finish(true);
+          } else {
+            const wasRewarded = rewarded || adv.rewardedState === 'rewarded';
+            if (wasRewarded) {
+              finish(true);
+            } else {
+              // Brief grace in case the platform SDK emits 'rewarded' immediately after 'close'
+              closeGraceTimer = window.setTimeout(() => {
+                finish(rewarded || adv.rewardedState === 'rewarded');
+              }, 120);
+            }
+          }
         } else if (nextState === 'failed') {
           finish(false);
         }
       };
 
+      this.adRequestInFlight = true;
+      this.snapshot.adShowing = true;
+      this.snapshot.adPhase = 'loading';
+      this.snapshot.adActionLabel = actionLabel;
+      this.snapshot.adWaitTotalSec = totalSec;
+      this.snapshot.adCountdownSec = totalSec;
+      this.snapshot.adWaitProgressPct = 100;
+      this.emit();
+
+      tickTimer = window.setInterval(() => {
+        if (opened || settled) return;
+        const remainingMs = Math.max(0, deadline - Date.now());
+        this.snapshot.adCountdownSec = Math.max(1, Math.ceil(remainingMs / 1000));
+        this.snapshot.adWaitProgressPct = Math.max(
+          0,
+          Math.min(100, Math.round((remainingMs / waitMs) * 100)),
+        );
+        this.emit();
+      }, 200);
+
       loadingTimer = window.setTimeout(() => {
         if (!opened) finish(false);
-      }, 5000);
-      maxTimer = window.setTimeout(() => finish(rewarded), 90000);
+      }, waitMs);
+      maxTimer = window.setTimeout(
+        () => finish(kind === 'interstitial' ? opened : rewarded),
+        90000,
+      );
 
       try {
-        if (typeof b.advertisement.on === 'function') {
-          b.advertisement.on(evtName, onState);
+        // Call Playgama SDK synchronously within user gesture (never defer via async/setTimeout so mobile video/popup activation stays intact)
+        this.hideBanner();
+        this.exitFullscreenSyncIfActive();
+        if (typeof adv.on === 'function') {
+          adv.on(evtName, onState);
         }
-        this.snapshot.adShowing = true;
-        this.emit();
-        const maybePromise = b.advertisement.showRewarded(placement);
+        const maybePromise =
+          kind === 'interstitial'
+            ? adv.showInterstitial(placement)
+            : adv.showRewarded(placement);
         if (maybePromise && typeof maybePromise.catch === 'function') {
           maybePromise.catch(() => finish(false));
         }
@@ -374,6 +552,20 @@ class SheruPlaygamaController {
         finish(false);
       }
     });
+  }
+
+  async showInterstitial(
+    placement = 'between_runs',
+    actionLabel = 'Preparing Ad...',
+  ): Promise<boolean> {
+    return this.runAdWithCountdown('interstitial', placement, actionLabel, 20000);
+  }
+
+  async showRewarded(
+    placement = 'second_wind',
+    actionLabel = 'Loading Reward Ad...',
+  ): Promise<boolean> {
+    return this.runAdWithCountdown('reward', placement, actionLabel, 20000);
   }
 
   async loadProgress(): Promise<PlaygamaSaveData> {

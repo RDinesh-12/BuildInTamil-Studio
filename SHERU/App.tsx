@@ -59,6 +59,11 @@ import {
   drawStagePropsOverlayStack,
   getLaserPhase,
 } from './WorldLayers';
+import {
+  drawHyperframeMemoryScene,
+  getMemoryChoreography,
+  getMemoryProfile,
+} from './MemoryCinema';
 import {BridgeSnapshot, playgamaBridge} from './utils/playgamaBridge';
 import {
   DodgeIcon,
@@ -200,6 +205,14 @@ const ASSETS_MANIFEST: Record<string, string> = {
   don_kaal_shoot: 'assets/images/don_kaal_shoot.webp',
   don_kaal_hurt: 'assets/images/don_kaal_hurt.webp',
   don_kaal_death: 'assets/images/don_kaal_death.webp',
+  // Hand-drawn Memory Cutscenes (Zones 1-7 Boss Defeat Flashbacks)
+  mem_scene_1: 'assets/images/mem_scene_1.webp',
+  mem_scene_2: 'assets/images/mem_scene_2.webp',
+  mem_scene_3: 'assets/images/mem_scene_3.webp',
+  mem_scene_4: 'assets/images/mem_scene_4.webp',
+  mem_scene_5: 'assets/images/mem_scene_5.webp',
+  mem_scene_6: 'assets/images/mem_scene_6.webp',
+  mem_scene_7: 'assets/images/mem_scene_7.webp',
 };
 
 // Zones 2-8 exclusive sprites & backdrops deferred until play or post-startup so initial boot stays tiny (< 8 MB)
@@ -230,6 +243,13 @@ const LATE_ZONE_ASSET_KEYS = new Set<string>([
   'don_kaal_shoot',
   'don_kaal_hurt',
   'don_kaal_death',
+  'mem_scene_1',
+  'mem_scene_2',
+  'mem_scene_3',
+  'mem_scene_4',
+  'mem_scene_5',
+  'mem_scene_6',
+  'mem_scene_7',
 ]);
 
 const CORE_ASSETS_MANIFEST: Record<string, string> = Object.fromEntries(
@@ -762,6 +782,7 @@ interface HudSnapshot {
   runTimeSec: number;
   stageBanner: string | null;
   cutsceneCaption: string | null;
+  memoryActive: boolean;
 }
 
 function aabbOverlap(
@@ -825,7 +846,8 @@ function hudChanged(a: HudSnapshot, b: HudSnapshot): boolean {
     a.bossMaxHp !== b.bossMaxHp ||
     Math.floor(a.runTimeSec) !== Math.floor(b.runTimeSec) ||
     a.stageBanner !== b.stageBanner ||
-    a.cutsceneCaption !== b.cutsceneCaption
+    a.cutsceneCaption !== b.cutsceneCaption ||
+    a.memoryActive !== b.memoryActive
   );
 }
 
@@ -1047,14 +1069,58 @@ export default function App() {
   );
   const [isLayoutEditorOpen, setIsLayoutEditorOpen] = useState(false);
   const [layoutToast, setLayoutToast] = useState<string | null>(null);
+  const [layoutViewportW, setLayoutViewportW] = useState<number>(() =>
+    typeof window !== 'undefined' ? window.innerWidth : 1280,
+  );
   const [layoutViewportH, setLayoutViewportH] = useState<number>(() =>
     typeof window !== 'undefined' ? window.innerHeight : 720,
   );
+  const userOptedOutFullscreenRef = useRef(false);
+  const autoFullscreenAttemptedRef = useRef(false);
   const isLayoutEditorOpenRef = useRef(isLayoutEditorOpen);
   isLayoutEditorOpenRef.current = isLayoutEditorOpen;
   const transitionAdInFlightRef = useRef(false);
   const [bridgeState, setBridgeState] = useState<BridgeSnapshot>(() =>
     playgamaBridge.getSnapshot(),
+  );
+  const [pendingMenuAction, setPendingMenuAction] = useState<string | null>(null);
+  const menuActionLockRef = useRef(false);
+  const adResumeGuardUntilRef = useRef(0);
+  const bridgeStateRef = useRef(bridgeState);
+  bridgeStateRef.current = bridgeState;
+  const isMenuAdLocked =
+    Boolean(pendingMenuAction) ||
+    bridgeState.adShowing ||
+    bridgeState.adPhase !== 'idle';
+  const isMenuAdLockedRef = useRef(isMenuAdLocked);
+  isMenuAdLockedRef.current = isMenuAdLocked;
+
+  const runMenuAdAction = useCallback(
+    async (
+      actionLabel: string,
+      adCall: () => Promise<boolean>,
+      after: (adOk: boolean) => void | Promise<void>,
+    ) => {
+      if (menuActionLockRef.current || isMenuAdLockedRef.current) return;
+      menuActionLockRef.current = true;
+      setPendingMenuAction(actionLabel);
+      try {
+        const adOk = await adCall();
+        await after(adOk);
+      } finally {
+        menuActionLockRef.current = false;
+        setPendingMenuAction(null);
+        adResumeGuardUntilRef.current = performance.now() + 750;
+        lastCancelRef.current = true;
+        extraKeysRef.current.jump = false;
+        extraKeysRef.current.sword = false;
+        extraKeysRef.current.gun = false;
+        extraKeysRef.current.dodge = false;
+        uiControlsRef.current.gunHeld = false;
+        canvasRef.current?.focus({preventScroll: true});
+      }
+    },
+    [],
   );
   const initialHud: HudSnapshot = {
     hp: getConfig('maxHealth'),
@@ -1078,6 +1144,7 @@ export default function App() {
     runTimeSec: 0,
     stageBanner: null,
     cutsceneCaption: null,
+    memoryActive: false,
   };
   const [hud, setHud] = useState<HudSnapshot>(initialHud);
   const lastHudRef = useRef<HudSnapshot>(initialHud);
@@ -1268,12 +1335,14 @@ export default function App() {
         webkitExitFullscreen?: () => Promise<void>;
       };
       if (document.fullscreenElement || doc.webkitFullscreenElement) {
+        userOptedOutFullscreenRef.current = true;
         if (document.exitFullscreen) {
           await document.exitFullscreen();
         } else if (doc.webkitExitFullscreen) {
           await doc.webkitExitFullscreen();
         }
       } else {
+        userOptedOutFullscreenRef.current = false;
         await requestLandscapeFullscreen();
       }
     } catch {
@@ -1281,15 +1350,57 @@ export default function App() {
     }
   }, [requestLandscapeFullscreen]);
 
+  const isEmbeddedPlaygamaIframe =
+    typeof window !== 'undefined' && window.self !== window.top;
+
+  // Automatically push to Landscape + Fullscreen on standalone launch (never hijack parent Playgama portal iframe top-layer ads!)
+  useEffect(() => {
+    if (
+      !assetsReady ||
+      !bridgeState.initialized ||
+      bridgeState.platformId === 'qa_tool' ||
+      isEmbeddedPlaygamaIframe
+    ) {
+      return;
+    }
+    if (!autoFullscreenAttemptedRef.current && !userOptedOutFullscreenRef.current) {
+      autoFullscreenAttemptedRef.current = true;
+      void requestLandscapeFullscreen();
+    }
+    const pushOnFirstGesture = () => {
+      if (userOptedOutFullscreenRef.current) return;
+      const doc = document as Document & {webkitFullscreenElement?: Element | null};
+      if (!document.fullscreenElement && !doc.webkitFullscreenElement) {
+        void requestLandscapeFullscreen();
+      }
+    };
+    window.addEventListener('pointerdown', pushOnFirstGesture, {capture: true, once: true});
+    window.addEventListener('keydown', pushOnFirstGesture, {capture: true, once: true});
+    return () => {
+      window.removeEventListener('pointerdown', pushOnFirstGesture, {capture: true});
+      window.removeEventListener('keydown', pushOnFirstGesture, {capture: true});
+    };
+  }, [assetsReady, bridgeState.initialized, bridgeState.platformId, isEmbeddedPlaygamaIframe, requestLandscapeFullscreen]);
+
   useEffect(() => {
     const el = canvasContainerRef.current;
     if (!el) return;
     const syncSize = () => {
       const doc = document as Document & {webkitFullscreenElement?: Element | null};
-      setIsFullscreen(Boolean(document.fullscreenElement || doc.webkitFullscreenElement));
+      const nextFs = Boolean(document.fullscreenElement || doc.webkitFullscreenElement);
+      setIsFullscreen((prevFs) => {
+        if (prevFs && !nextFs) {
+          adResumeGuardUntilRef.current = Math.max(
+            adResumeGuardUntilRef.current,
+            performance.now() + 500,
+          );
+        }
+        return nextFs;
+      });
       const rect = el.getBoundingClientRect();
       const cw = Math.max(200, rect.width);
       const ch = Math.max(160, rect.height);
+      setLayoutViewportW(cw);
       setLayoutViewportH(ch);
       // Uniform square-pixel scaling: never independently clamp viewW vs viewH (prevents horizontal squash)
       const viewH =
@@ -1360,7 +1471,16 @@ export default function App() {
   });
 
   useEffect(() => {
-    if (gameState.status !== 'PLAYING' || isGameMenuOpen || isHowToPlayOpen) return;
+    if (
+      gameState.status !== 'PLAYING' ||
+      isGameMenuOpen ||
+      isHowToPlayOpen ||
+      isMenuAdLocked ||
+      bridgeState.adShowing ||
+      bridgeState.adPhase !== 'idle'
+    ) {
+      return;
+    }
     const clearStaleHudFocus = () => {
       const active = document.activeElement;
       if (
@@ -1375,10 +1495,16 @@ export default function App() {
     clearStaleHudFocus();
     const timer = window.setTimeout(clearStaleHudFocus, 0);
     return () => window.clearTimeout(timer);
-  }, [gameState.status, isGameMenuOpen, isHowToPlayOpen]);
+  }, [gameState.status, isGameMenuOpen, isHowToPlayOpen, isMenuAdLocked, bridgeState.adShowing, bridgeState.adPhase]);
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
+      if (isMenuAdLockedRef.current) {
+        if (e.key === 'Escape' || e.key === 'Enter' || e.key === ' ' || e.code === 'Space' || e.key === 'Tab') {
+          e.preventDefault();
+        }
+        return;
+      }
       if (storyStepRef.current > 0 && (e.key === ' ' || e.code === 'Space' || e.key === 'Enter' || e.key === 'Escape')) {
         e.preventDefault();
         finishStoryAndPlay();
@@ -1789,6 +1915,7 @@ export default function App() {
         runTimeSec: prevTime,
         stageBanner: def.name,
         cutsceneCaption: null,
+        memoryActive: false,
       };
       lastHudRef.current = nextHud;
       setHud(nextHud);
@@ -1843,6 +1970,13 @@ export default function App() {
     startRun(1, 0);
   }, [startRun, ensureLateAssetsLoaded]);
 
+  const skipActiveMemory = useCallback(() => {
+    const w = worldRef.current;
+    if (w && w.memoryTimer > 0) {
+      w.memoryTimer = 0.001;
+    }
+  }, []);
+
   const reviveInPlace = useCallback(() => {
     const p = playerRef.current;
     const w = worldRef.current;
@@ -1880,8 +2014,11 @@ export default function App() {
     }
     p.glintTimer = 1.2;
     gameAudio.playLevelUpStinger();
+    setIsHowToPlayOpen(false);
+    setIsLayoutEditorOpen(false);
     setIsGameMenuOpen(false);
     showToastMessage('Supply Drop: +50% HP & Full Ammo!');
+    canvasRef.current?.focus({preventScroll: true});
   }, [showToastMessage]);
 
   const resetGame = useCallback(() => {
@@ -2299,13 +2436,14 @@ export default function App() {
           w.raniPos.cageBroken = true;
           spawnParticles(w, w.raniPos.x + 28, w.raniPos.y + 40, '#fde047', 40, 360);
         } else {
-          // Every Boss defeat triggers a silent Sheru & Rani memory flashback cinematic before the next zone!
+          // Every Boss defeat triggers its own unique hand-drawn Sheru & Rani memory cutscene before the next zone!
           w.enemies.forEach((other) => {
             if (other.id !== e.id) other.aiState = 'DEATH';
           });
           w.projectiles = [];
-          w.memoryTotal = 4.2;
-          w.memoryTimer = 4.2;
+          const memDur = getMemoryProfile(w.levelDef.id).durationSec;
+          w.memoryTotal = memDur;
+          w.memoryTimer = memDur;
           w.memoryZoneId = w.levelDef.id;
         }
       }
@@ -2443,8 +2581,9 @@ export default function App() {
       isHowToPlayOpenRef.current ||
       isLayoutEditorOpenRef.current ||
       transitionAdInFlightRef.current ||
-      bridgeState.platformPaused ||
-      bridgeState.adShowing
+      isMenuAdLockedRef.current ||
+      bridgeStateRef.current.platformPaused ||
+      bridgeStateRef.current.adShowing
     ) {
       return;
     }
@@ -2549,6 +2688,7 @@ export default function App() {
         cutsceneCaption: null,
         bossName: null,
         stageBanner: null,
+        memoryActive: false,
       });
 
       if (w.cutsceneTimer >= 3.8) {
@@ -2561,19 +2701,22 @@ export default function App() {
     // --- WORDLESS SHERU & RANI MEMORY FLASHBACK CUTSCENE (After Any Zone Boss Defeat) ---
     if (w.memoryTimer > 0) {
       w.memoryTimer = Math.max(0, w.memoryTimer - dt);
+      const memProgress = clamp(1 - w.memoryTimer / Math.max(0.1, w.memoryTotal), 0, 1);
+      const choreo = getMemoryChoreography(w.memoryZoneId, memProgress);
       p.anim = sheruSpriteRef.current!.getNextState(
-        {...p.anim, currentAction: 'WALK'},
-        dt * 0.75,
+        {...p.anim, currentAction: choreo.sheruAction},
+        dt * choreo.sheruRate,
       );
       w.raniPos.anim = raniSpriteRef.current!.getNextState(
-        {...w.raniPos.anim, currentAction: 'WALK'},
-        dt * 0.75,
+        {...w.raniPos.anim, currentAction: choreo.raniAction},
+        dt * choreo.raniRate,
       );
       publishHud({
         ...lastHudRef.current,
         cutsceneCaption: null,
         bossName: null,
         stageBanner: null,
+        memoryActive: w.memoryTimer > 0,
       });
 
       if (w.memoryTimer <= 0 && !transitionAdInFlightRef.current) {
@@ -2590,11 +2733,16 @@ export default function App() {
             ammo: p.ammo,
           };
           transitionAdInFlightRef.current = true;
-          void playgamaBridge.showInterstitial('between_runs').finally(() => {
-            transitionAdInFlightRef.current = false;
-            buildLevelRuntime(nextLvl, carried);
-            setGameState((prev) => ({...prev, level: nextLvl}));
-          });
+          void playgamaBridge
+            .showInterstitial('between_runs', 'Preparing Ad for Next Zone...')
+            .finally(() => {
+              transitionAdInFlightRef.current = false;
+              adResumeGuardUntilRef.current = performance.now() + 750;
+              lastCancelRef.current = true;
+              buildLevelRuntime(nextLvl, carried);
+              setGameState((prev) => ({...prev, level: nextLvl}));
+              canvasRef.current?.focus({preventScroll: true});
+            });
         }
       }
       return;
@@ -4510,6 +4658,7 @@ export default function App() {
       runTimeSec: w.runTimeSec,
       stageBanner: stageBannerTimerRef.current > 0 ? w.levelDef.name : null,
       cutsceneCaption: null,
+      memoryActive: false,
     });
   };
 
@@ -4642,33 +4791,22 @@ export default function App() {
       return;
     }
 
-    // --- WORDLESS SHERU & RANI MEMORY FLASHBACK CINEMA (Between Boss Defeats) ---
+    // --- WORDLESS SHERU & RANI HAND-DRAWN HYPERFRAME MEMORY CINEMA (Between Boss Defeats) ---
     if (w.memoryTimer > 0) {
       const progress = clamp(1 - w.memoryTimer / Math.max(0.1, w.memoryTotal), 0, 1);
-      const memBg =
-        w.memoryZoneId % 2 === 1 ? assets.bg_neon_market : assets.bg_subway_docks;
-      drawPeacefulStartBackdrop(ctx, viewW, viewH, w.time, memBg);
-      const floorY = Math.round(viewH * 0.78);
-      ctx.fillStyle = '#24120c';
-      ctx.fillRect(0, floorY, viewW, viewH - floorY);
-      ctx.fillStyle = '#fbbf24';
-      ctx.fillRect(0, floorY, viewW, 4);
-
-      const cxMid = viewW * 0.5;
-      const sway = Math.sin(w.time * 1.4) * 28 + progress * 44;
-      const sx = cxMid - 95 + sway;
-      const rx = cxMid + 12 + sway;
-      drawGroundShadow(ctx, sx + 55, floorY + 2, 52, 0.34);
-      drawGroundShadow(ctx, rx + 50, floorY + 2, 46, 0.32);
-
-      sheruSpriteRef.current!.draw(ctx, p.anim, sx, floorY - 108, 114, 114, assets);
-      ctx.save();
-      ctx.translate(rx + 104, floorY - 104);
-      ctx.scale(-1, 1);
-      raniSpriteRef.current!.draw(ctx, w.raniPos.anim, 0, 0, 108, 108, assets);
-      ctx.restore();
-
-      drawMemoryCinemaVignette(ctx, viewW, viewH, w.time, progress);
+      drawHyperframeMemoryScene(
+        ctx,
+        w.memoryZoneId,
+        sheruSpriteRef.current!,
+        p.anim,
+        raniSpriteRef.current!,
+        w.raniPos.anim,
+        assets,
+        viewW,
+        viewH,
+        w.time,
+        progress,
+      );
       return;
     }
 
@@ -5258,7 +5396,8 @@ export default function App() {
     const loop = (time: number) => {
       if (inputRef.current) {
         const cancelPressed = inputRef.current.actions.cancel;
-        if (cancelPressed && !lastCancelRef.current) {
+        const guardActive = performance.now() < adResumeGuardUntilRef.current;
+        if (cancelPressed && !lastCancelRef.current && !isMenuAdLockedRef.current && !guardActive) {
           const currentStatus = gameStateRef.current.status;
           if (isLayoutEditorOpenRef.current) {
             setIsLayoutEditorOpen(false);
@@ -5302,6 +5441,9 @@ export default function App() {
     musicMuted || !bridgeState.platformAudioEnabled || bridgeState.adShowing;
   const activeMusicUrl = bossMusicActive ? BGM_BOSS_URL : BGM_STREET_URL;
 
+  const isPortraitMobile =
+    layoutViewportW < layoutViewportH &&
+    (showTouchControls || layoutViewportW <= 768);
   const compactControlScale = getViewportCompactScale(layoutViewportH);
   const handleSaveControlLayout = (nextLayout: ControlLayoutConfig) => {
     setControlLayout(nextLayout);
@@ -5338,7 +5480,7 @@ export default function App() {
       />
 
       {/* FLOATING TRANSLUCENT WEAPON & STATUS HUD OVER 100% FULLSCREEN CANVAS */}
-      {gameState.status !== 'START' && storyStep === 0 && (
+      {gameState.status !== 'START' && storyStep === 0 && !hud.memoryActive && (
       <header className="pointer-events-none absolute top-1 left-1.5 right-1.5 flex flex-wrap items-center justify-between gap-x-1 gap-y-1 z-20">
         <div className="flex flex-wrap items-center gap-x-1 gap-y-1 min-w-0">
           {/* HP Bar */}
@@ -5476,8 +5618,10 @@ export default function App() {
         <div className="pointer-events-auto flex items-center gap-1 shrink-0">
           <button
             type="button"
+            disabled={isMenuAdLocked}
             data-testid="hud-fullscreen-btn"
             onClick={(e) => {
+              if (isMenuAdLockedRef.current) return;
               e.currentTarget.blur();
               gameAudio.playCrispClick();
               void toggleFullscreen();
@@ -5485,16 +5629,18 @@ export default function App() {
             }}
             title={isFullscreen ? 'Exit Full Screen' : 'Full Screen Landscape'}
             aria-label={isFullscreen ? 'Exit Full Screen' : 'Full Screen'}
-            className="min-h-[30px] sm:min-h-[36px] min-w-[32px] sm:min-w-[36px] flex items-center justify-center gap-1 px-2 py-0.5 rounded-lg bg-slate-950/80 hover:bg-slate-800 active:scale-95 text-amber-300 border border-amber-400/50 backdrop-blur-sm text-[10px] sm:text-xs font-bold shadow transition-colors focus-visible:ring-2 focus-visible:ring-amber-300">
+            className="min-h-[30px] sm:min-h-[36px] min-w-[32px] sm:min-w-[36px] flex items-center justify-center gap-1 px-2 py-0.5 rounded-lg bg-slate-950/80 hover:bg-slate-800 active:scale-95 disabled:opacity-50 disabled:cursor-not-allowed text-amber-300 border border-amber-400/50 backdrop-blur-sm text-[10px] sm:text-xs font-bold shadow transition-colors focus-visible:ring-2 focus-visible:ring-amber-300">
             {isFullscreen ? <Minimize2 size={14} /> : <Maximize2 size={14} />}
           </button>
           <button
             type="button"
+            disabled={isMenuAdLocked}
             onClick={() => {
+              if (isMenuAdLockedRef.current) return;
               gameAudio.playCrispClick();
               setIsGameMenuOpen(true);
             }}
-            className="shrink-0 min-h-[30px] sm:min-h-[36px] flex items-center gap-1 px-2.5 sm:px-3 py-0.5 rounded-lg bg-amber-500 hover:bg-amber-400 active:scale-95 text-slate-950 font-black text-[11px] sm:text-xs tracking-wide shadow transition-colors focus-visible:ring-2 focus-visible:ring-white">
+            className="shrink-0 min-h-[30px] sm:min-h-[36px] flex items-center gap-1 px-2.5 sm:px-3 py-0.5 rounded-lg bg-amber-500 hover:bg-amber-400 active:scale-95 disabled:opacity-50 disabled:cursor-not-allowed text-slate-950 font-black text-[11px] sm:text-xs tracking-wide shadow transition-colors focus-visible:ring-2 focus-visible:ring-white">
             <Menu size={14} />
             <span>Menu</span>
           </button>
@@ -5545,7 +5691,8 @@ export default function App() {
         !isGameMenuOpen &&
         !isHowToPlayOpen &&
         !isLayoutEditorOpen &&
-        !hud.cutsceneCaption && (() => {
+        !hud.cutsceneCaption &&
+        !hud.memoryActive && (() => {
           const isCust = controlLayout.customized;
           const slotStyle = (id: keyof ControlLayoutConfig['slots']) =>
             isCust
@@ -5860,23 +6007,27 @@ export default function App() {
               </div>
               <button
                 type="button"
+                disabled={isMenuAdLocked}
                 data-testid="start-fullscreen-button"
                 onClick={() => {
+                  if (isMenuAdLockedRef.current) return;
                   gameAudio.playCrispClick();
                   void toggleFullscreen();
                 }}
-                className="flex items-center gap-1 text-[11px] font-bold text-amber-200 hover:text-white bg-amber-950/75 hover:bg-amber-900 border border-amber-400/50 rounded-full px-2.5 py-0.5 active:scale-95 transition-colors">
+                className="flex items-center gap-1 text-[11px] font-bold text-amber-200 hover:text-white disabled:opacity-50 disabled:cursor-not-allowed bg-amber-950/75 hover:bg-amber-900 border border-amber-400/50 rounded-full px-2.5 py-0.5 active:scale-95 transition-colors">
                 {isFullscreen ? <Minimize2 size={11} /> : <Maximize2 size={11} />}
                 <span>{isFullscreen ? 'EXIT FULL' : 'FULL SCREEN'}</span>
               </button>
               <button
                 type="button"
+                disabled={isMenuAdLocked}
                 data-testid="start-layout-button"
                 onClick={() => {
+                  if (isMenuAdLockedRef.current) return;
                   gameAudio.playCrispClick();
                   setIsLayoutEditorOpen(true);
                 }}
-                className="flex items-center gap-1 text-[11px] font-bold text-cyan-200 hover:text-white bg-cyan-950/70 hover:bg-cyan-900 border border-cyan-400/50 rounded-full px-2.5 py-0.5 active:scale-95 transition-colors">
+                className="flex items-center gap-1 text-[11px] font-bold text-cyan-200 hover:text-white disabled:opacity-50 disabled:cursor-not-allowed bg-cyan-950/70 hover:bg-cyan-900 border border-cyan-400/50 rounded-full px-2.5 py-0.5 active:scale-95 transition-colors">
                 <SlidersHorizontal size={11} />
                 <span>LAYOUT</span>
               </button>
@@ -5890,9 +6041,15 @@ export default function App() {
             <div className="w-full grid grid-cols-1 [@media(max-height:450px)]:grid-cols-2 gap-2">
               <button
                 type="button"
+                disabled={isMenuAdLocked}
                 onClick={() => {
+                  if (isMenuAdLockedRef.current) return;
                   gameAudio.playConfirmSelect();
-                  if (showTouchControls) {
+                  if (
+                    !isEmbeddedPlaygamaIframe &&
+                    bridgeState.platformId !== 'qa_tool' &&
+                    !userOptedOutFullscreenRef.current
+                  ) {
                     void requestLandscapeFullscreen();
                   }
                   if (maxZoneUnlocked > 1) {
@@ -5903,7 +6060,7 @@ export default function App() {
                 }}
                 autoFocus
                 data-testid="start-button"
-                className="w-full min-h-[48px] [@media(max-height:450px)]:min-h-[44px] bg-gradient-to-r from-amber-400 via-yellow-300 to-orange-400 hover:from-yellow-300 hover:to-amber-300 text-slate-950 px-4 py-2 rounded-xl font-black text-base sm:text-lg [@media(max-height:450px)]:text-sm tracking-wide transition-transform active:scale-95 flex items-center justify-center gap-2 shadow-lg focus-visible:ring-4 focus-visible:ring-white">
+                className="w-full min-h-[48px] [@media(max-height:450px)]:min-h-[44px] bg-gradient-to-r from-amber-400 via-yellow-300 to-orange-400 hover:from-yellow-300 hover:to-amber-300 disabled:opacity-50 disabled:cursor-not-allowed text-slate-950 px-4 py-2 rounded-xl font-black text-base sm:text-lg [@media(max-height:450px)]:text-sm tracking-wide transition-transform active:scale-95 flex items-center justify-center gap-2 shadow-lg focus-visible:ring-4 focus-visible:ring-white">
                 <Play size={20} />
                 <span>
                   {maxZoneUnlocked > 1 ? `CONTINUE Z${maxZoneUnlocked}` : 'START MISSION'}
@@ -5912,11 +6069,13 @@ export default function App() {
 
               <button
                 type="button"
+                disabled={isMenuAdLocked}
                 onClick={() => {
+                  if (isMenuAdLockedRef.current) return;
                   gameAudio.playCrispClick();
                   setIsHowToPlayOpen(true);
                 }}
-                className="w-full min-h-[48px] [@media(max-height:450px)]:min-h-[44px] bg-[#361b12]/90 hover:bg-[#492519] text-amber-200 border border-amber-400/50 px-4 py-2 rounded-xl font-bold text-base sm:text-lg [@media(max-height:450px)]:text-sm flex items-center justify-center gap-2 active:scale-95 focus-visible:ring-4 focus-visible:ring-amber-300">
+                className="w-full min-h-[48px] [@media(max-height:450px)]:min-h-[44px] bg-[#361b12]/90 hover:bg-[#492519] disabled:opacity-50 disabled:cursor-not-allowed text-amber-200 border border-amber-400/50 px-4 py-2 rounded-xl font-bold text-base sm:text-lg [@media(max-height:450px)]:text-sm flex items-center justify-center gap-2 active:scale-95 focus-visible:ring-4 focus-visible:ring-amber-300">
                 <HelpCircle size={18} />
                 <span>HOW TO PLAY</span>
               </button>
@@ -5931,7 +6090,7 @@ export default function App() {
                   <button
                     key={lvl.id}
                     type="button"
-                    disabled={!isUnlocked}
+                    disabled={!isUnlocked || isMenuAdLocked}
                     data-testid={`zone-btn-${lvl.id}`}
                     data-unlocked={isUnlocked ? 'true' : 'false'}
                     title={
@@ -5940,9 +6099,13 @@ export default function App() {
                         : `Complete Zone ${lvl.id - 1} to unlock`
                     }
                     onClick={() => {
-                      if (!isUnlocked) return;
+                      if (!isUnlocked || isMenuAdLockedRef.current) return;
                       gameAudio.playConfirmSelect();
-                      if (showTouchControls) {
+                      if (
+                        !isEmbeddedPlaygamaIframe &&
+                        bridgeState.platformId !== 'qa_tool' &&
+                        !userOptedOutFullscreenRef.current
+                      ) {
                         void requestLandscapeFullscreen();
                       }
                       startRun(idx + 1, 0);
@@ -5990,8 +6153,51 @@ export default function App() {
         </div>
       )}
 
-      {/* PAUSE / GAME MENU OVERLAY */}
+      {/* HYPERFRAME MEMORY FLASHBACK SKIP CONTROL */}
+      {hud.memoryActive && gameState.status === 'PLAYING' && storyStep === 0 && (
+        <div className="fixed top-3 right-3 z-40 pointer-events-auto">
+          <button
+            type="button"
+            disabled={isMenuAdLocked}
+            data-testid="skip-memory-button"
+            onClick={() => {
+              if (isMenuAdLockedRef.current) return;
+              gameAudio.playConfirmSelect();
+              skipActiveMemory();
+            }}
+            className="px-3.5 py-2 rounded-full bg-slate-950/80 hover:bg-slate-900 disabled:opacity-50 text-amber-200 border border-amber-400/60 text-xs font-bold tracking-wider backdrop-blur-sm active:scale-95 shadow-lg">
+            SKIP &gt;&gt;
+          </button>
+        </div>
+      )}
+
+      {/* MOBILE PORTRAIT ONE-TAP LANDSCAPE FULLSCREEN PROMPT (Start screen only so it never overlaps gameplay buttons) */}
+      {gameState.status === 'START' &&
+        storyStep === 0 &&
+        isPortraitMobile &&
+        !isFullscreen &&
+        !isLayoutEditorOpen &&
+        !isMenuAdLocked &&
+        bridgeState.platformId !== 'qa_tool' && (
+          <div className="fixed bottom-3 left-1/2 -translate-x-1/2 z-[45] pointer-events-auto">
+            <button
+              type="button"
+              data-testid="landscape-launch-prompt"
+              onClick={() => {
+                userOptedOutFullscreenRef.current = false;
+                gameAudio.playCrispClick();
+                void requestLandscapeFullscreen();
+              }}
+              className="flex items-center gap-2 whitespace-nowrap px-4 py-2 rounded-full bg-gradient-to-r from-amber-500/95 via-amber-400/95 to-orange-400/95 text-slate-950 border border-amber-100 text-xs font-black tracking-wide shadow-[0_6px_24px_rgba(245,158,11,0.45)] active:scale-95">
+              <Maximize2 size={14} />
+              <span>TAP FOR FULLSCREEN LANDSCAPE</span>
+            </button>
+          </div>
+        )}
+
+      {/* PAUSE / GAME MENU OVERLAY (Kept mounted & hidden via CSS while ad is open so unmounting never steals focus from mobile Playgama ads) */}
       {isGameMenuOpen && !isHowToPlayOpen && !isLayoutEditorOpen && (
+        <div className={bridgeState.adPhase === 'opened' ? 'hidden' : 'contents'}>
         <MenuOverlay tone="neutral" zIndex={40}>
           <div className="w-full max-w-md max-h-[calc(100dvh-16px)] overflow-y-auto flex flex-col items-center bg-slate-950 border-2 border-amber-500/80 rounded-2xl p-5 [@media(max-height:450px)]:p-3 gap-3 [@media(max-height:450px)]:gap-1.5 shadow-2xl">
             <h2 className="font-display text-3xl sm:text-4xl [@media(max-height:450px)]:text-2xl leading-tight text-amber-400">
@@ -6001,11 +6207,14 @@ export default function App() {
             <button
               type="button"
               autoFocus
+              disabled={isMenuAdLocked}
+              data-testid="menu-resume-button"
               onClick={() => {
+                if (isMenuAdLockedRef.current) return;
                 gameAudio.playCrispClick();
                 setIsGameMenuOpen(false);
               }}
-              className="w-full min-h-[48px] bg-gradient-to-r from-amber-400 to-yellow-300 hover:from-yellow-300 hover:to-amber-300 text-slate-950 px-4 py-2.5 [@media(max-height:450px)]:py-2 rounded-xl font-black text-base sm:text-lg [@media(max-height:450px)]:text-sm flex items-center justify-center gap-2 active:scale-95 focus-visible:ring-4 focus-visible:ring-white">
+              className="w-full min-h-[48px] bg-gradient-to-r from-amber-400 to-yellow-300 hover:from-yellow-300 hover:to-amber-300 disabled:opacity-50 disabled:cursor-not-allowed text-slate-950 px-4 py-2.5 [@media(max-height:450px)]:py-2 rounded-xl font-black text-base sm:text-lg [@media(max-height:450px)]:text-sm flex items-center justify-center gap-2 active:scale-95 focus-visible:ring-4 focus-visible:ring-white">
               <Play size={18} />
               <span>RESUME</span>
             </button>
@@ -6013,106 +6222,138 @@ export default function App() {
             <div className="w-full grid grid-cols-2 gap-2 [@media(max-height:450px)]:gap-1.5">
               <button
                 type="button"
-                onClick={async () => {
+                disabled={isMenuAdLocked}
+                data-testid="menu-try-again-button"
+                onClick={() => {
                   gameAudio.playCrispClick();
-                  await playgamaBridge.showInterstitial('retry_zone');
-                  setIsGameMenuOpen(false);
-                  startRun(gameStateRef.current.level, levelStartScoreRef.current);
+                  void runMenuAdAction(
+                    'Preparing Ad for Retry...',
+                    () => playgamaBridge.showInterstitial('retry_zone', 'Preparing Ad for Retry...'),
+                    () => {
+                      setIsGameMenuOpen(false);
+                      startRun(gameStateRef.current.level, levelStartScoreRef.current);
+                    },
+                  );
                 }}
-                className="min-h-[48px] bg-slate-800 hover:bg-slate-700 text-white border border-slate-600 px-3 py-2 rounded-xl font-bold text-sm flex items-center justify-center gap-1.5 active:scale-95 focus-visible:ring-2 focus-visible:ring-amber-300">
+                className="min-h-[48px] bg-slate-800 hover:bg-slate-700 disabled:opacity-50 disabled:cursor-not-allowed text-white border border-slate-600 px-3 py-2 rounded-xl font-bold text-sm flex items-center justify-center gap-1.5 active:scale-95 focus-visible:ring-2 focus-visible:ring-amber-300">
                 <RotateCw size={16} />
-                <span>Try Level Again</span>
+                <span>
+                  {pendingMenuAction === 'Preparing Ad for Retry...'
+                    ? 'Opening Ad...'
+                    : 'Try Level Again'}
+                </span>
               </button>
 
               <button
                 type="button"
-                onClick={async () => {
+                disabled={isMenuAdLocked}
+                data-testid="menu-quit-button"
+                onClick={() => {
                   gameAudio.playCrispClick();
-                  await playgamaBridge.showInterstitial('back_to_menu');
-                  setIsGameMenuOpen(false);
-                  setIsHowToPlayOpen(false);
-                  setBossMusicActive(false);
-                  setGameState((prev) => ({...prev, status: 'START'}));
+                  void runMenuAdAction(
+                    'Preparing Ad...',
+                    () => playgamaBridge.showInterstitial('back_to_menu', 'Preparing Ad...'),
+                    () => {
+                      setIsGameMenuOpen(false);
+                      setIsHowToPlayOpen(false);
+                      setBossMusicActive(false);
+                      setGameState((prev) => ({...prev, status: 'START'}));
+                    },
+                  );
                 }}
-                className="min-h-[48px] bg-slate-800 hover:bg-slate-700 text-rose-300 border border-rose-500/40 px-3 py-2 rounded-xl font-bold text-sm flex items-center justify-center gap-1.5 active:scale-95 focus-visible:ring-2 focus-visible:ring-rose-300">
+                className="min-h-[48px] bg-slate-800 hover:bg-slate-700 disabled:opacity-50 disabled:cursor-not-allowed text-rose-300 border border-rose-500/40 px-3 py-2 rounded-xl font-bold text-sm flex items-center justify-center gap-1.5 active:scale-95 focus-visible:ring-2 focus-visible:ring-rose-300">
                 <Home size={16} />
                 <span>Quit to Menu</span>
               </button>
 
               <button
                 type="button"
+                disabled={isMenuAdLocked}
                 onClick={() => {
+                  if (isMenuAdLockedRef.current) return;
                   const muted = gameAudio.toggleMute();
                   setSfxMuted(muted);
                 }}
-                className="min-h-[48px] bg-slate-800 hover:bg-slate-700 text-amber-200 border border-slate-600 px-3 py-2 rounded-xl font-bold text-sm flex items-center justify-center gap-1.5 active:scale-95 focus-visible:ring-2 focus-visible:ring-amber-300">
+                className="min-h-[48px] bg-slate-800 hover:bg-slate-700 disabled:opacity-50 disabled:cursor-not-allowed text-amber-200 border border-slate-600 px-3 py-2 rounded-xl font-bold text-sm flex items-center justify-center gap-1.5 active:scale-95 focus-visible:ring-2 focus-visible:ring-amber-300">
                 {sfxMuted ? <VolumeX size={16} /> : <Volume2 size={16} />}
                 <span>SFX: {sfxMuted ? 'Off' : 'On'}</span>
               </button>
 
               <button
                 type="button"
+                disabled={isMenuAdLocked}
                 onClick={() => {
+                  if (isMenuAdLockedRef.current) return;
                   gameAudio.playCrispClick();
                   setMusicMuted((m) => !m);
                 }}
-                className="min-h-[48px] bg-slate-800 hover:bg-slate-700 text-amber-200 border border-slate-600 px-3 py-2 rounded-xl font-bold text-sm flex items-center justify-center gap-1.5 active:scale-95 focus-visible:ring-2 focus-visible:ring-amber-300">
+                className="min-h-[48px] bg-slate-800 hover:bg-slate-700 disabled:opacity-50 disabled:cursor-not-allowed text-amber-200 border border-slate-600 px-3 py-2 rounded-xl font-bold text-sm flex items-center justify-center gap-1.5 active:scale-95 focus-visible:ring-2 focus-visible:ring-amber-300">
                 {musicMuted ? <VolumeX size={16} /> : <Activity size={16} />}
                 <span>Music: {musicMuted ? 'Off' : 'On'}</span>
               </button>
 
               <button
                 type="button"
+                disabled={isMenuAdLocked}
                 onClick={() => {
+                  if (isMenuAdLockedRef.current) return;
                   gameAudio.playCrispClick();
                   setAssistOn((a) => !a);
                 }}
-                className="min-h-[48px] bg-slate-800 hover:bg-slate-700 text-emerald-300 border border-emerald-500/40 px-3 py-2 rounded-xl font-bold text-sm flex items-center justify-center gap-1.5 active:scale-95 focus-visible:ring-2 focus-visible:ring-emerald-300">
+                className="min-h-[48px] bg-slate-800 hover:bg-slate-700 disabled:opacity-50 disabled:cursor-not-allowed text-emerald-300 border border-emerald-500/40 px-3 py-2 rounded-xl font-bold text-sm flex items-center justify-center gap-1.5 active:scale-95 focus-visible:ring-2 focus-visible:ring-emerald-300">
                 <Shield size={16} />
                 <span>Assist: {assistOn ? 'On' : 'Off'}</span>
               </button>
 
               <button
                 type="button"
+                disabled={isMenuAdLocked}
                 onClick={() => {
+                  if (isMenuAdLockedRef.current) return;
                   gameAudio.playCrispClick();
                   setIsHowToPlayOpen(true);
                 }}
-                className="min-h-[48px] bg-slate-800 hover:bg-slate-700 text-pink-300 border border-pink-500/40 px-3 py-2 rounded-xl font-bold text-sm flex items-center justify-center gap-1.5 active:scale-95 focus-visible:ring-2 focus-visible:ring-pink-300">
+                className="min-h-[48px] bg-slate-800 hover:bg-slate-700 disabled:opacity-50 disabled:cursor-not-allowed text-pink-300 border border-pink-500/40 px-3 py-2 rounded-xl font-bold text-sm flex items-center justify-center gap-1.5 active:scale-95 focus-visible:ring-2 focus-visible:ring-pink-300">
                 <HelpCircle size={16} />
                 <span>How to Play</span>
               </button>
 
               <button
                 type="button"
+                disabled={isMenuAdLocked}
                 onClick={() => {
+                  if (isMenuAdLockedRef.current) return;
                   gameAudio.playCrispClick();
                   setReduceMotion((r) => !r);
                 }}
-                className="min-h-[44px] bg-slate-800 hover:bg-slate-700 text-sky-300 border border-sky-500/40 px-3 py-2 rounded-xl font-bold text-sm flex items-center justify-center gap-1.5 active:scale-95 focus-visible:ring-2 focus-visible:ring-sky-300">
+                className="min-h-[44px] bg-slate-800 hover:bg-slate-700 disabled:opacity-50 disabled:cursor-not-allowed text-sky-300 border border-sky-500/40 px-3 py-2 rounded-xl font-bold text-sm flex items-center justify-center gap-1.5 active:scale-95 focus-visible:ring-2 focus-visible:ring-sky-300">
                 <Sparkles size={16} />
                 <span>Motion: {reduceMotion ? 'Calm' : 'Full'}</span>
               </button>
 
               <button
                 type="button"
+                disabled={isMenuAdLocked}
                 onClick={() => {
+                  if (isMenuAdLockedRef.current) return;
                   gameAudio.playCrispClick();
                   void toggleFullscreen();
                 }}
-                className="min-h-[44px] bg-slate-800 hover:bg-slate-700 text-amber-300 border border-amber-500/50 px-3 py-2 rounded-xl font-bold text-sm flex items-center justify-center gap-1.5 active:scale-95 focus-visible:ring-2 focus-visible:ring-amber-300">
+                className="min-h-[44px] bg-slate-800 hover:bg-slate-700 disabled:opacity-50 disabled:cursor-not-allowed text-amber-300 border border-amber-500/50 px-3 py-2 rounded-xl font-bold text-sm flex items-center justify-center gap-1.5 active:scale-95 focus-visible:ring-2 focus-visible:ring-amber-300">
                 {isFullscreen ? <Minimize2 size={16} /> : <Maximize2 size={16} />}
                 <span>{isFullscreen ? 'Exit Full' : 'Full Screen'}</span>
               </button>
 
               <button
                 type="button"
+                disabled={isMenuAdLocked}
                 data-testid="menu-layout-button"
                 onClick={() => {
+                  if (isMenuAdLockedRef.current) return;
                   gameAudio.playCrispClick();
                   setIsLayoutEditorOpen(true);
                 }}
-                className="col-span-2 min-h-[44px] bg-gradient-to-r from-cyan-950/90 to-slate-800 hover:from-cyan-900 hover:to-slate-700 text-cyan-200 border border-cyan-400/60 px-3 py-2 rounded-xl font-bold text-sm flex items-center justify-center gap-2 active:scale-95 focus-visible:ring-2 focus-visible:ring-cyan-300">
+                className="col-span-2 min-h-[44px] bg-gradient-to-r from-cyan-950/90 to-slate-800 hover:from-cyan-900 hover:to-slate-700 disabled:opacity-50 disabled:cursor-not-allowed text-cyan-200 border border-cyan-400/60 px-3 py-2 rounded-xl font-bold text-sm flex items-center justify-center gap-2 active:scale-95 focus-visible:ring-2 focus-visible:ring-cyan-300">
                 <SlidersHorizontal size={16} />
                 <span>Customize Action Layout</span>
               </button>
@@ -6120,24 +6361,35 @@ export default function App() {
               {bridgeState.isRewardedSupported && (
                 <button
                   type="button"
+                  disabled={isMenuAdLocked}
                   data-testid="menu-rewarded-ad-button"
-                  onClick={async () => {
+                  onClick={() => {
                     gameAudio.playConfirmSelect();
-                    const ok = await playgamaBridge.showRewarded('supply_drop');
-                    if (ok) {
-                      grantRewardedSupplyDrop();
-                    } else {
-                      showToastMessage('Rewarded ad unavailable right now');
-                    }
+                    void runMenuAdAction(
+                      'Loading Supply Drop Ad...',
+                      () => playgamaBridge.showRewarded('supply_drop', 'Loading Supply Drop Ad...'),
+                      (ok) => {
+                        if (ok) {
+                          grantRewardedSupplyDrop();
+                        } else {
+                          showToastMessage('Rewarded ad unavailable — try again shortly');
+                        }
+                      },
+                    );
                   }}
-                  className="col-span-2 min-h-[44px] bg-gradient-to-r from-emerald-500/90 to-teal-400/90 hover:from-emerald-400 hover:to-teal-300 text-slate-950 px-3 py-2 rounded-xl font-black text-xs sm:text-sm flex items-center justify-center gap-2 active:scale-95 focus-visible:ring-2 focus-visible:ring-white">
+                  className="col-span-2 min-h-[44px] bg-gradient-to-r from-emerald-500/90 to-teal-400/90 hover:from-emerald-400 hover:to-teal-300 disabled:opacity-50 disabled:cursor-not-allowed text-slate-950 px-3 py-2 rounded-xl font-black text-xs sm:text-sm flex items-center justify-center gap-2 active:scale-95 focus-visible:ring-2 focus-visible:ring-white">
                   <Sparkles size={16} />
-                  <span>SUPPLY DROP: +50% HP &amp; FULL AMMO (WATCH AD)</span>
+                  <span>
+                    {pendingMenuAction === 'Loading Supply Drop Ad...'
+                      ? 'OPENING AD...'
+                      : 'SUPPLY DROP: +50% HP & FULL AMMO (WATCH AD)'}
+                  </span>
                 </button>
               )}
             </div>
           </div>
         </MenuOverlay>
+        </div>
       )}
 
       {/* CUSTOM ACTION BUTTON LAYOUT EDITOR OVERLAY */}
@@ -6163,6 +6415,7 @@ export default function App() {
 
       {/* HOW TO PLAY SUB-OVERLAY */}
       {isHowToPlayOpen && (
+        <div className={bridgeState.adPhase === 'opened' ? 'hidden' : 'contents'}>
         <MenuOverlay tone="neutral" zIndex={50}>
           <div className="w-full max-w-md max-h-[calc(100dvh-16px)] overflow-y-auto flex flex-col items-center bg-slate-950 border-2 border-pink-500/80 rounded-2xl p-5 [@media(max-height:450px)]:p-3 gap-3 [@media(max-height:450px)]:gap-1.5 shadow-2xl">
             <h2 className="font-display text-2xl sm:text-3xl [@media(max-height:450px)]:text-xl text-amber-400">
@@ -6172,11 +6425,13 @@ export default function App() {
             <button
               type="button"
               autoFocus
+              disabled={isMenuAdLocked}
               onClick={() => {
+                if (isMenuAdLockedRef.current) return;
                 gameAudio.playCrispClick();
                 setIsHowToPlayOpen(false);
               }}
-              className="w-full min-h-[48px] bg-amber-400 hover:bg-amber-300 text-slate-950 px-4 py-2 rounded-xl font-black text-base flex items-center justify-center gap-2 active:scale-95 focus-visible:ring-4 focus-visible:ring-white">
+              className="w-full min-h-[48px] bg-amber-400 hover:bg-amber-300 disabled:opacity-50 disabled:cursor-not-allowed text-slate-950 px-4 py-2 rounded-xl font-black text-base flex items-center justify-center gap-2 active:scale-95 focus-visible:ring-4 focus-visible:ring-white">
               <span>BACK</span>
             </button>
 
@@ -6213,10 +6468,12 @@ export default function App() {
             </div>
           </div>
         </MenuOverlay>
+        </div>
       )}
 
       {/* GAME OVER OVERLAY */}
       {gameState.status === 'GAME_OVER' && (
+        <div className={bridgeState.adPhase === 'opened' ? 'hidden' : 'contents'}>
         <MenuOverlay tone="danger" zIndex={40}>
           <div className="w-full max-w-md max-h-[calc(100dvh-16px)] overflow-y-auto flex flex-col items-center bg-slate-950 border-2 border-rose-500 rounded-2xl p-5 [@media(max-height:450px)]:p-3 gap-3 [@media(max-height:450px)]:gap-1.5 shadow-2xl">
             <h2 className="font-display text-3xl sm:text-4xl [@media(max-height:450px)]:text-2xl text-rose-400">
@@ -6229,51 +6486,82 @@ export default function App() {
               {bridgeState.isRewardedSupported && (
                 <button
                   type="button"
-                  onClick={async () => {
+                  disabled={isMenuAdLocked}
+                  data-testid="gameover-rewarded-btn"
+                  onClick={() => {
                     gameAudio.playConfirmSelect();
-                    const ok = await playgamaBridge.showRewarded('second_wind');
-                    if (ok) {
-                      reviveInPlace();
-                    } else {
-                      showToastMessage('Rewarded ad unavailable right now');
-                    }
+                    void runMenuAdAction(
+                      'Loading Second Wind Ad...',
+                      () => playgamaBridge.showRewarded('second_wind', 'Loading Second Wind Ad...'),
+                      (ok) => {
+                        if (ok) {
+                          reviveInPlace();
+                        } else {
+                          showToastMessage('Rewarded ad unavailable — try again shortly');
+                        }
+                      },
+                    );
                   }}
-                  className="col-span-full w-full min-h-[48px] bg-gradient-to-r from-emerald-500 to-teal-400 hover:from-emerald-400 hover:to-teal-300 text-slate-950 px-4 py-2.5 rounded-xl font-black text-base flex items-center justify-center gap-2 active:scale-95 focus-visible:ring-4 focus-visible:ring-white">
+                  className="col-span-full w-full min-h-[48px] bg-gradient-to-r from-emerald-500 to-teal-400 hover:from-emerald-400 hover:to-teal-300 disabled:opacity-50 disabled:cursor-not-allowed text-slate-950 px-4 py-2.5 rounded-xl font-black text-base flex items-center justify-center gap-2 active:scale-95 focus-visible:ring-4 focus-visible:ring-white">
                   <Sparkles size={18} />
-                  <span>SECOND WIND (WATCH AD · 75% HP)</span>
+                  <span>
+                    {pendingMenuAction === 'Loading Second Wind Ad...'
+                      ? 'OPENING AD...'
+                      : 'SECOND WIND (WATCH AD · 75% HP)'}
+                  </span>
                 </button>
               )}
               <button
                 type="button"
                 autoFocus
+                disabled={isMenuAdLocked}
                 data-testid="start-button"
-                onClick={async () => {
+                onClick={() => {
                   gameAudio.playConfirmSelect();
-                  await playgamaBridge.showInterstitial('retry_zone');
-                  retryCurrentLevel();
+                  void runMenuAdAction(
+                    'Preparing Ad for Retry...',
+                    () => playgamaBridge.showInterstitial('retry_zone', 'Preparing Ad for Retry...'),
+                    () => {
+                      retryCurrentLevel();
+                    },
+                  );
                 }}
-                className="w-full min-h-[48px] bg-amber-400 hover:bg-amber-300 text-slate-950 px-4 py-2.5 rounded-xl font-black text-base flex items-center justify-center gap-2 active:scale-95 focus-visible:ring-4 focus-visible:ring-white">
+                className="w-full min-h-[48px] bg-amber-400 hover:bg-amber-300 disabled:opacity-50 disabled:cursor-not-allowed text-slate-950 px-4 py-2.5 rounded-xl font-black text-base flex items-center justify-center gap-2 active:scale-95 focus-visible:ring-4 focus-visible:ring-white">
                 <RotateCw size={18} />
-                <span>RETRY ZONE {gameState.level}</span>
+                <span>
+                  RETRY ZONE {gameState.level}
+                  {bridgeState.interstitialCooldownSec > 0
+                    ? ` (${bridgeState.interstitialCooldownSec}s)`
+                    : ''}
+                </span>
               </button>
               <button
                 type="button"
-                onClick={async () => {
+                disabled={isMenuAdLocked}
+                data-testid="gameover-menu-button"
+                onClick={() => {
                   gameAudio.playCrispClick();
-                  await playgamaBridge.showInterstitial('back_to_menu');
-                  setGameState((prev) => ({...prev, status: 'START'}));
+                  void runMenuAdAction(
+                    'Preparing Ad...',
+                    () => playgamaBridge.showInterstitial('back_to_menu', 'Preparing Ad...'),
+                    () => {
+                      setGameState((prev) => ({...prev, status: 'START'}));
+                    },
+                  );
                 }}
-                className="w-full min-h-[48px] bg-slate-800 hover:bg-slate-700 text-white border border-slate-600 px-4 py-2.5 rounded-xl font-bold text-base flex items-center justify-center gap-2 active:scale-95 focus-visible:ring-2 focus-visible:ring-amber-300">
+                className="w-full min-h-[48px] bg-slate-800 hover:bg-slate-700 disabled:opacity-50 disabled:cursor-not-allowed text-white border border-slate-600 px-4 py-2.5 rounded-xl font-bold text-base flex items-center justify-center gap-2 active:scale-95 focus-visible:ring-2 focus-visible:ring-amber-300">
                 <Home size={18} />
                 <span>MAIN MENU</span>
               </button>
             </div>
           </div>
         </MenuOverlay>
+        </div>
       )}
 
       {/* VICTORY / RESCUE COMPLETE OVERLAY */}
       {gameState.status === 'VICTORY' && (
+        <div className={bridgeState.adPhase === 'opened' ? 'hidden' : 'contents'}>
         <MenuOverlay tone="victory" zIndex={40}>
           <div className="w-full max-w-md max-h-[calc(100dvh-16px)] overflow-y-auto flex flex-col items-center bg-slate-950 border-2 border-amber-400 rounded-2xl p-5 [@media(max-height:450px)]:p-3 gap-3 [@media(max-height:450px)]:gap-1.5 shadow-2xl">
             <div className="flex items-center gap-2 text-xs font-bold tracking-widest text-emerald-300 uppercase">
@@ -6300,18 +6588,25 @@ export default function App() {
             <button
               type="button"
               autoFocus
+              disabled={isMenuAdLocked}
               data-testid="start-button"
-              onClick={async () => {
+              onClick={() => {
                 gameAudio.playConfirmSelect();
-                await playgamaBridge.showInterstitial('between_runs');
-                resetGame();
+                void runMenuAdAction(
+                  'Preparing Ad for Replay...',
+                  () => playgamaBridge.showInterstitial('between_runs', 'Preparing Ad for Replay...'),
+                  () => {
+                    resetGame();
+                  },
+                );
               }}
-              className="w-full min-h-[48px] bg-gradient-to-r from-amber-400 to-yellow-300 hover:from-yellow-300 hover:to-amber-300 text-slate-950 px-4 py-2.5 rounded-xl font-black text-base flex items-center justify-center gap-2 active:scale-95 focus-visible:ring-4 focus-visible:ring-white">
+              className="w-full min-h-[48px] bg-gradient-to-r from-amber-400 to-yellow-300 hover:from-yellow-300 hover:to-amber-300 disabled:opacity-50 disabled:cursor-not-allowed text-slate-950 px-4 py-2.5 rounded-xl font-black text-base flex items-center justify-center gap-2 active:scale-95 focus-visible:ring-4 focus-visible:ring-white">
               <RotateCw size={18} />
               <span>PLAY AGAIN</span>
             </button>
           </div>
         </MenuOverlay>
+        </div>
       )}
     </div>
   );
