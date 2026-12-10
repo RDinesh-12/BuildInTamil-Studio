@@ -69,7 +69,10 @@ class SheruPlaygamaController {
   private listeners = new Set<Listener>();
 
   private exitFullscreenSyncIfActive() {
-    if (typeof document === 'undefined') return;
+    if (typeof document === 'undefined' || typeof window === 'undefined') return;
+    // Only exit element fullscreen if OUR game's inner document requested fullscreen inside a parent iframe
+    // (Playgama portal's own fullscreen mode lives on the top document, so document.fullscreenElement is null there)
+    if (window.self === window.top) return;
     const doc = document as Document & {
       webkitFullscreenElement?: Element | null;
       webkitExitFullscreen?: () => Promise<void> | void;
@@ -83,6 +86,21 @@ class SheruPlaygamaController {
       }
     } catch {
       // ignore browser exit errors
+    }
+  }
+
+  private prewarmAds(placementInterstitial = 'retry_zone', placementRewarded = 'supply_drop') {
+    const b = this.getBridge();
+    if (!b || !b.isInitialized || !b.advertisement) return;
+    try {
+      b.advertisement.preloadInterstitial?.(placementInterstitial);
+    } catch {
+      // ignore platform preload limitations
+    }
+    try {
+      b.advertisement.preloadRewarded?.(placementRewarded);
+    } catch {
+      // ignore platform preload limitations
     }
   }
 
@@ -211,7 +229,8 @@ class SheruPlaygamaController {
 
         const handleAdState = (state: string) => {
           const isOpen = state === 'opening' || state === 'opened';
-          const isLoad = state === 'loading';
+          // Ignore passive background 'loading' events triggered by preloadInterstitial/preloadRewarded
+          const isLoad = state === 'loading' && this.adRequestInFlight;
           const nextPhase: AdPhase = isOpen ? 'opened' : isLoad ? 'loading' : 'idle';
           const nextShowing = isOpen || isLoad || this.adRequestInFlight;
           if (
@@ -230,8 +249,15 @@ class SheruPlaygamaController {
           }
         };
 
+        try {
+          b.advertisement?.setMinimumDelayBetweenInterstitial?.(0);
+        } catch {
+          // ignore if unsupported
+        }
+
         bind(b.advertisement, interEvent, handleAdState);
         bind(b.advertisement, rewardEvent, handleAdState);
+        this.prewarmAds('retry_zone', 'supply_drop');
       } catch (err) {
         console.warn('[PlaygamaBridge] Initialization fallback:', err);
       }
@@ -558,14 +584,18 @@ class SheruPlaygamaController {
     placement = 'between_runs',
     actionLabel = 'Preparing Ad...',
   ): Promise<boolean> {
-    return this.runAdWithCountdown('interstitial', placement, actionLabel, 20000);
+    const ok = await this.runAdWithCountdown('interstitial', placement, actionLabel, 7000);
+    window.setTimeout(() => this.prewarmAds(placement, 'supply_drop'), 450);
+    return ok;
   }
 
   async showRewarded(
     placement = 'second_wind',
     actionLabel = 'Loading Reward Ad...',
   ): Promise<boolean> {
-    return this.runAdWithCountdown('reward', placement, actionLabel, 20000);
+    const ok = await this.runAdWithCountdown('reward', placement, actionLabel, 8500);
+    window.setTimeout(() => this.prewarmAds('retry_zone', placement), 450);
+    return ok;
   }
 
   async loadProgress(): Promise<PlaygamaSaveData> {

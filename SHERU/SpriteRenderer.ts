@@ -93,34 +93,44 @@ export class SpriteRenderer {
     loadedImages: Record<string, HTMLImageElement | null>,
     clipNorm?: SpriteClipNorm,
   ) {
-    const config = this.configs[state.currentAction];
-    if (!config) return;
+    let activeConfig = this.configs[state.currentAction];
+    if (!activeConfig) {
+      activeConfig = this.configs.IDLE;
+    }
+    if (!activeConfig) return;
 
-    const img = loadedImages[config.imageUrl];
-
+    let img = loadedImages[activeConfig.imageUrl];
+    let frameIndexRaw = state.currentFrame;
+    if ((!img || !img.complete || img.naturalWidth === 0) && this.configs.IDLE) {
+      const idleCfg = this.configs.IDLE;
+      const idleImg = loadedImages[idleCfg.imageUrl];
+      if (idleImg && idleImg.complete && idleImg.naturalWidth > 0) {
+        activeConfig = idleCfg;
+        img = idleImg;
+        frameIndexRaw = idleCfg.startFrame ?? 0;
+      }
+    }
     if (!img || !img.complete || img.naturalWidth === 0) {
-      ctx.fillStyle = '#fbbf24';
-      ctx.fillRect(x, y, width, height);
       return;
     }
 
-    const startF = Math.max(0, config.startFrame ?? 0);
+    const startF = Math.max(0, activeConfig.startFrame ?? 0);
     const endF = Math.min(
-      config.totalFrames - 1,
-      config.endFrame ?? config.totalFrames - 1,
+      activeConfig.totalFrames - 1,
+      activeConfig.endFrame ?? activeConfig.totalFrames - 1,
     );
-    const frameIndex = Math.max(startF, Math.min(endF, state.currentFrame));
+    const frameIndex = Math.max(startF, Math.min(endF, frameIndexRaw));
 
     const framesPerRow = Math.max(
       1,
-      Math.floor(img.naturalWidth / config.frameWidth),
+      Math.floor(img.naturalWidth / activeConfig.frameWidth),
     );
-    const sourceX = (frameIndex % framesPerRow) * config.frameWidth;
-    const sourceY = Math.floor(frameIndex / framesPerRow) * config.frameHeight;
+    const sourceX = (frameIndex % framesPerRow) * activeConfig.frameWidth;
+    const sourceY = Math.floor(frameIndex / framesPerRow) * activeConfig.frameHeight;
 
     const scale = height / 112;
-    const drawX = x + (config.offsetX ?? 0) * scale;
-    const drawY = y + (config.footOffsetY ?? 0) * scale;
+    const drawX = x + (activeConfig.offsetX ?? 0) * scale;
+    const drawY = y + (activeConfig.footOffsetY ?? 0) * scale;
 
     ctx.save();
     ctx.imageSmoothingEnabled = false;
@@ -138,8 +148,8 @@ export class SpriteRenderer {
       img,
       sourceX,
       sourceY,
-      config.frameWidth,
-      config.frameHeight,
+      activeConfig.frameWidth,
+      activeConfig.frameHeight,
       drawX,
       drawY,
       width,

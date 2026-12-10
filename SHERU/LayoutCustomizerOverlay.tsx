@@ -151,7 +151,7 @@ export const LayoutCustomizerOverlay: React.FC<LayoutCustomizerOverlayProps> = (
       ref={stageRef}
       data-overlay-container="true"
       data-testid="layout-customizer-overlay"
-      className="fixed inset-0 z-50 touch-none select-none overflow-hidden bg-slate-950/60 backdrop-blur-[2px]">
+      className="fixed inset-0 z-50 touch-none select-none overflow-hidden bg-slate-950/80">
       {/* Alignment Grid Lines */}
       <div
         aria-hidden

@@ -6,7 +6,7 @@
   },
   "device": {
     "supportedOrientations": ["landscape"],
-    "useBuiltInOrientationPopup": true
+    "useBuiltInOrientationPopup": false
   },
   "advertisement": {
     "initialInterstitialDelay": 0,

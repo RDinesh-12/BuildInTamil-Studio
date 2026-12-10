@@ -60,10 +60,21 @@ import {
   getLaserPhase,
 } from './WorldLayers';
 import {
+  drawHyperframeFinaleScene,
   drawHyperframeMemoryScene,
+  drawHyperframeStoryBeat,
   getMemoryChoreography,
   getMemoryProfile,
+  getMemorySceneCue,
+  getStorySceneCue,
 } from './MemoryCinema';
+import {
+  compactPoolInPlace,
+  ObjectPool,
+  releaseAllToPool,
+  trimOldestToPool,
+} from './utils/ObjectPool';
+import {drawRadialGlowStamp, getRadialGlowStamp} from './utils/RenderCache';
 import {BridgeSnapshot, playgamaBridge} from './utils/playgamaBridge';
 import {
   DodgeIcon,
@@ -205,6 +216,11 @@ const ASSETS_MANIFEST: Record<string, string> = {
   don_kaal_shoot: 'assets/images/don_kaal_shoot.webp',
   don_kaal_hurt: 'assets/images/don_kaal_hurt.webp',
   don_kaal_death: 'assets/images/don_kaal_death.webp',
+  // Bespoke Hand-Drawn Story Beats (Intro 1-3) & Liberation Finale
+  intro_scene_1: 'assets/images/intro_scene_1.webp',
+  intro_scene_2: 'assets/images/intro_scene_2.webp',
+  intro_scene_3: 'assets/images/intro_scene_3.webp',
+  finale_scene_1: 'assets/images/finale_scene_1.webp',
   // Hand-drawn Memory Cutscenes (Zones 1-7 Boss Defeat Flashbacks)
   mem_scene_1: 'assets/images/mem_scene_1.webp',
   mem_scene_2: 'assets/images/mem_scene_2.webp',
@@ -237,10 +253,6 @@ const LATE_ZONE_ASSET_KEYS = new Set<string>([
   'viper_queen_shoot',
   'viper_queen_hurt',
   'viper_queen_death',
-  'don_kaal_run',
-  'don_kaal_jump',
-  'don_kaal_sword_attack',
-  'don_kaal_shoot',
   'don_kaal_hurt',
   'don_kaal_death',
   'mem_scene_1',
@@ -250,6 +262,7 @@ const LATE_ZONE_ASSET_KEYS = new Set<string>([
   'mem_scene_5',
   'mem_scene_6',
   'mem_scene_7',
+  'finale_scene_1',
 ]);
 
 const CORE_ASSETS_MANIFEST: Record<string, string> = Object.fromEntries(
@@ -826,6 +839,220 @@ function addTrauma(w: WorldRuntime, amount: number) {
   w.trauma = Math.min(1, w.trauma + amount);
 }
 
+// Pre-warmed zero-GC object pools & scratch objects shared across combat ticks
+const particlePool = new ObjectPool<Particle>(
+  () => ({x: 0, y: 0, vx: 0, vy: 0, size: 3, color: '#ffffff', alpha: 1, ttl: 0, maxTtl: 0.5}),
+  (pt) => {
+    pt.gravity = undefined;
+    pt.isShell = undefined;
+    pt.rot = undefined;
+    pt.vRot = undefined;
+  },
+  96,
+  200,
+);
+
+const projectilePool = new ObjectPool<Projectile>(
+  () => ({
+    id: '',
+    fromPlayer: true,
+    kind: 'bullet',
+    x: 0,
+    y: 0,
+    prevX: 0,
+    prevY: 0,
+    vx: 0,
+    vy: 0,
+    radius: 4,
+    damage: 0,
+    ttl: 0,
+    color: '#ffffff',
+    hitIds: new Set<string>(),
+  }),
+  (proj) => {
+    proj.spawnX = undefined;
+    proj.spawnY = undefined;
+    proj.piercing = undefined;
+    proj.armorBreak = undefined;
+    proj.hitIds?.clear();
+  },
+  48,
+  180,
+);
+
+const slashArcPool = new ObjectPool<SlashArcVfx>(
+  () => ({
+    x: 0,
+    y: 0,
+    facingRight: true,
+    kind: 'SLASH_1',
+    isKatana: false,
+    ttl: 0,
+    maxTtl: 0.2,
+  }),
+  () => {},
+  12,
+  32,
+);
+
+const afterimagePool = new ObjectPool<Afterimage>(
+  () => ({x: 0, y: 0, w: 96, h: 96, facingRight: true, action: 'IDLE', frame: 0, alpha: 0}),
+  () => {},
+  16,
+  48,
+);
+
+const floatingTextPool = new ObjectPool<FloatingText>(
+  () => ({x: 0, y: 0, vy: -60, text: '', color: '#ffffff', ttl: 0, scale: 1}),
+  (ft) => {
+    ft.text = '';
+  },
+  16,
+  48,
+);
+
+const SCRATCH_AFTERIMAGE_ANIM: SpriteAnimationState = {
+  currentAction: 'IDLE',
+  currentFrame: 0,
+  timer: 0,
+};
+
+let nextEntitySeq = 0;
+
+function pushParticle(
+  w: WorldRuntime,
+  x: number,
+  y: number,
+  vx: number,
+  vy: number,
+  size: number,
+  color: string,
+  alpha: number,
+  ttl: number,
+  maxTtl: number,
+  gravity?: number,
+  isShell?: boolean,
+  rot?: number,
+  vRot?: number,
+) {
+  const pt = particlePool.acquire();
+  pt.x = x;
+  pt.y = y;
+  pt.vx = vx;
+  pt.vy = vy;
+  pt.size = size;
+  pt.color = color;
+  pt.alpha = alpha;
+  pt.ttl = ttl;
+  pt.maxTtl = maxTtl;
+  pt.gravity = gravity;
+  pt.isShell = isShell;
+  pt.rot = rot;
+  pt.vRot = vRot;
+  w.particles.push(pt);
+}
+
+function pushProjectile(
+  w: WorldRuntime,
+  spec: {
+    idPrefix: string;
+    fromPlayer: boolean;
+    kind: Projectile['kind'];
+    x: number;
+    y: number;
+    prevX?: number;
+    prevY?: number;
+    spawnX?: number;
+    spawnY?: number;
+    vx: number;
+    vy: number;
+    radius: number;
+    damage: number;
+    ttl: number;
+    color: string;
+    piercing?: boolean;
+    armorBreak?: boolean;
+  },
+) {
+  const proj = projectilePool.acquire();
+  nextEntitySeq += 1;
+  proj.id = `${spec.idPrefix}_${nextEntitySeq}`;
+  proj.fromPlayer = spec.fromPlayer;
+  proj.kind = spec.kind;
+  proj.x = spec.x;
+  proj.y = spec.y;
+  proj.prevX = spec.prevX ?? spec.x;
+  proj.prevY = spec.prevY ?? spec.y;
+  proj.spawnX = spec.spawnX;
+  proj.spawnY = spec.spawnY;
+  proj.vx = spec.vx;
+  proj.vy = spec.vy;
+  proj.radius = spec.radius;
+  proj.damage = spec.damage;
+  proj.ttl = spec.ttl;
+  proj.color = spec.color;
+  proj.piercing = spec.piercing;
+  proj.armorBreak = spec.armorBreak;
+  proj.hitIds?.clear();
+  w.projectiles.push(proj);
+}
+
+function pushFloatingText(
+  w: WorldRuntime,
+  x: number,
+  y: number,
+  vy: number,
+  text: string,
+  color: string,
+  ttl: number,
+  scale = 1,
+) {
+  const ft = floatingTextPool.acquire();
+  ft.x = x;
+  ft.y = y;
+  ft.vy = vy;
+  ft.text = text;
+  ft.color = color;
+  ft.ttl = ttl;
+  ft.scale = scale;
+  w.floatingTexts.push(ft);
+}
+
+function releaseWorldVfxPools(w: WorldRuntime | null | undefined) {
+  if (!w) return;
+  releaseAllToPool(w.projectiles, projectilePool);
+  releaseAllToPool(w.particles, particlePool);
+  releaseAllToPool(w.slashArcs, slashArcPool);
+  releaseAllToPool(w.afterimages, afterimagePool);
+  releaseAllToPool(w.floatingTexts, floatingTextPool);
+}
+
+const IS_COARSE_POINTER_DEVICE =
+  typeof window !== 'undefined' &&
+  ((window.matchMedia?.('(pointer: coarse)').matches ?? false) ||
+    ('ontouchstart' in window && (navigator.maxTouchPoints || 0) > 0));
+
+function computeAdaptiveDpr(cssW: number, cssH: number, qualityTier: 0 | 1 | 2): number {
+  const rawDpr = window.devicePixelRatio || 1;
+  const maxTierDpr =
+    qualityTier === 2
+      ? IS_COARSE_POINTER_DEVICE
+        ? 1.35
+        : 1.5
+      : qualityTier === 1
+        ? IS_COARSE_POINTER_DEVICE
+          ? 1.15
+          : 1.25
+        : 1;
+  let dpr = Math.min(rawDpr, maxTierDpr);
+  const maxPixels = qualityTier === 2 ? 2_073_600 : qualityTier === 1 ? 1_382_400 : 921_600;
+  const totalPixels = cssW * cssH * dpr * dpr;
+  if (totalPixels > maxPixels && cssW > 0 && cssH > 0) {
+    dpr = Math.max(0.85, Math.sqrt(maxPixels / (cssW * cssH)));
+  }
+  return dpr;
+}
+
 function hudChanged(a: HudSnapshot, b: HudSnapshot): boolean {
   return (
     a.hp !== b.hp ||
@@ -844,7 +1071,6 @@ function hudChanged(a: HudSnapshot, b: HudSnapshot): boolean {
     a.bossTitle !== b.bossTitle ||
     a.bossHp !== b.bossHp ||
     a.bossMaxHp !== b.bossMaxHp ||
-    Math.floor(a.runTimeSec) !== Math.floor(b.runTimeSec) ||
     a.stageBanner !== b.stageBanner ||
     a.cutsceneCaption !== b.cutsceneCaption ||
     a.memoryActive !== b.memoryActive
@@ -948,7 +1174,16 @@ function createEnemy(def: {
 
 export default function App() {
   const canvasRef = useRef<HTMLCanvasElement>(null);
+  const ctxRef = useRef<CanvasRenderingContext2D | null>(null);
   const canvasContainerRef = useRef<HTMLDivElement>(null);
+  const qualityTierRef = useRef<0 | 1 | 2>(2);
+  const perfTrackerRef = useRef({
+    lastTs: 0,
+    emaMs: 16.7,
+    badFrames: 0,
+    goodFrames: 0,
+    lastTierSwitchTs: 0,
+  });
   const viewportRef = useRef({
     cssW: 1280,
     cssH: 720,
@@ -1058,6 +1293,9 @@ export default function App() {
   const storyStepRef = useRef<0 | 1>(0);
   storyStepRef.current = storyStep;
   const storyTimerRef = useRef(0);
+  const lastCutsceneAudioCueRef = useRef('');
+  const lastCutsceneActionSfxRef = useRef('');
+  const [gameOverBossInfo, setGameOverBossInfo] = useState<{name: string; title: string} | null>(null);
   const guidedHintCooldownRef = useRef(0);
   const [highScore, setHighScore] = useState(0);
   const [maxZoneUnlocked, setMaxZoneUnlocked] = useState(1);
@@ -1148,12 +1386,35 @@ export default function App() {
   };
   const [hud, setHud] = useState<HudSnapshot>(initialHud);
   const lastHudRef = useRef<HudSnapshot>(initialHud);
-  const publishHud = useCallback((next: HudSnapshot) => {
-    if (hudChanged(lastHudRef.current, next)) {
+  const publishHud = useCallback((next: HudSnapshot, force = false) => {
+    if (force || hudChanged(lastHudRef.current, next)) {
       lastHudRef.current = next;
       setHud(next);
     }
   }, []);
+
+  const playCutsceneCueOnce = useCallback(
+    (
+      cueKey: string,
+      kind: 'calm' | 'fireworks' | 'storm' | 'action' | 'rescue',
+      withBlackout = false,
+    ) => {
+      if (lastCutsceneAudioCueRef.current === cueKey) return;
+      lastCutsceneAudioCueRef.current = cueKey;
+      if (withBlackout) gameAudio.playBlackoutTransition();
+      gameAudio.playCutsceneSceneCue(kind);
+    },
+    [],
+  );
+
+  const triggerCutsceneBeatSfxOnce = useCallback(
+    (sfxKey: string, action: () => void) => {
+      if (lastCutsceneActionSfxRef.current === sfxKey) return;
+      lastCutsceneActionSfxRef.current = sfxKey;
+      action();
+    },
+    [],
+  );
 
   const isGameMenuOpenRef = useRef(isGameMenuOpen);
   isGameMenuOpenRef.current = isGameMenuOpen;
@@ -1243,6 +1504,13 @@ export default function App() {
   ]);
 
   useEffect(() => {
+    if (gameState.status === 'START' || gameState.status === 'PLAYING') {
+      setGameOverBossInfo(null);
+    }
+    if (storyStep === 0 && gameState.status !== 'PLAYING') {
+      lastCutsceneAudioCueRef.current = '';
+      lastCutsceneActionSfxRef.current = '';
+    }
     if (!bridgeState.initialized) return;
     if (
       storyStep === 0 &&
@@ -1620,15 +1888,16 @@ export default function App() {
     p.gunPoseTimer = 0.65;
     gameAudio.playCrispClick();
     if (worldRef.current) {
-      worldRef.current.floatingTexts.push({
-        x: p.x + p.w / 2,
-        y: p.y - 14,
-        vy: -55,
-        text: GUN_SPECS[p.equippedGun].name.toUpperCase(),
-        color: GUN_SPECS[p.equippedGun].color,
-        ttl: 0.75,
-        scale: 0.95,
-      });
+      pushFloatingText(
+        worldRef.current,
+        p.x + p.w / 2,
+        p.y - 14,
+        -55,
+        GUN_SPECS[p.equippedGun].name.toUpperCase(),
+        GUN_SPECS[p.equippedGun].color,
+        0.75,
+        0.95,
+      );
     }
   }, []);
 
@@ -1638,15 +1907,16 @@ export default function App() {
     if (!p.hasKnife) {
       if (target === 'knife' && worldRef.current) {
         gameAudio.playCrispClick();
-        worldRef.current.floatingTexts.push({
-          x: p.x + p.w / 2,
-          y: p.y - 16,
-          vy: -50,
-          text: 'NO KNIFE IN SLOT',
-          color: '#94a3b8',
-          ttl: 0.65,
-          scale: 0.9,
-        });
+        pushFloatingText(
+          worldRef.current,
+          p.x + p.w / 2,
+          p.y - 16,
+          -50,
+          'NO KNIFE IN SLOT',
+          '#94a3b8',
+          0.65,
+          0.9,
+        );
       }
       return;
     }
@@ -1655,20 +1925,20 @@ export default function App() {
     p.activeMelee = nextMode;
     gameAudio.playCrispClick();
     if (worldRef.current) {
-      worldRef.current.floatingTexts.push({
-        x: p.x + p.w / 2,
-        y: p.y - 16,
-        vy: -55,
-        text:
-          nextMode === 'knife'
-            ? 'COMBAT KNIFE ACTIVE'
-            : p.swordTier === 2
-              ? 'TITANIUM KATANA ACTIVE'
-              : 'STREET SABRE ACTIVE',
-        color: nextMode === 'knife' ? '#fb7185' : '#fbbf24',
-        ttl: 0.75,
-        scale: 0.95,
-      });
+      pushFloatingText(
+        worldRef.current,
+        p.x + p.w / 2,
+        p.y - 16,
+        -55,
+        nextMode === 'knife'
+          ? 'COMBAT KNIFE ACTIVE'
+          : p.swordTier === 2
+            ? 'TITANIUM KATANA ACTIVE'
+            : 'STREET SABRE ACTIVE',
+        nextMode === 'knife' ? '#fb7185' : '#fbbf24',
+        0.75,
+        0.95,
+      );
     }
   }, []);
 
@@ -1695,15 +1965,7 @@ export default function App() {
       bounced: false,
     });
     gameAudio.playJumpLandingThud();
-    w.floatingTexts.push({
-      x: p.x + p.w / 2,
-      y: p.y - 16,
-      vy: -55,
-      text: 'KNIFE DROPPED',
-      color: '#cbd5e1',
-      ttl: 0.8,
-      scale: 0.95,
-    });
+    pushFloatingText(w, p.x + p.w / 2, p.y - 16, -55, 'KNIFE DROPPED', '#cbd5e1', 0.8, 0.95);
   }, []);
 
   const buildLevelRuntime = useCallback(
@@ -1721,6 +1983,7 @@ export default function App() {
       },
     ) => {
       const def = LEVELS[clamp(levelNum - 1, 0, LEVELS.length - 1)];
+      releaseWorldVfxPools(worldRef.current);
       const baseMaxHp = getConfig('maxHealth');
       const maxHp = carry ? carry.maxHp : baseMaxHp;
 
@@ -1984,12 +2247,22 @@ export default function App() {
       startRun(gameStateRef.current.level, levelStartScoreRef.current);
       return;
     }
-    p.hp = Math.max(40, Math.round(p.maxHp * 0.75));
+    p.hp = p.maxHp;
+    const spec = GUN_SPECS[p.equippedGun];
+    p.ammo[p.equippedGun] = Math.max(
+      p.ammo[p.equippedGun],
+      Math.ceil(spec.maxAmmo * 0.5),
+    );
     p.deathTimer = 0;
     p.hurtTimer = 0;
-    p.invulnTimer = 3.0;
+    p.invulnTimer = 3.5;
     p.vy = -180;
+    releaseAllToPool(w.projectiles, projectilePool);
     w.goPromptTimer = 1.5;
+    if (w.bossState === 'ACTIVE') {
+      setBossMusicActive(true);
+    }
+    setGameOverBossInfo(null);
     setGameState((prev) => ({...prev, status: 'PLAYING'}));
     if (sdk) sdk.startGame();
   }, [sdk, startRun]);
@@ -2048,24 +2321,26 @@ export default function App() {
     speed = 220,
     dirBiasX = 0,
   ) => {
-    if (w.particles.length > 90) {
-      w.particles.splice(0, w.particles.length - 90);
-    }
-    for (let i = 0; i < count; i++) {
+    const tier = qualityTierRef.current;
+    const cap = tier === 2 ? 90 : tier === 1 ? 56 : 32;
+    trimOldestToPool(w.particles, cap, particlePool);
+    const actualCount = tier === 2 ? count : Math.max(1, Math.ceil(count * (tier === 1 ? 0.7 : 0.45)));
+    for (let i = 0; i < actualCount; i++) {
       const a = Math.random() * Math.PI * 2;
       const spd = speed * (0.35 + Math.random() * 0.85);
-      w.particles.push({
+      pushParticle(
+        w,
         x,
         y,
-        vx: Math.cos(a) * spd + dirBiasX,
-        vy: Math.sin(a) * spd - 60,
-        size: 3 + Math.random() * 4.5,
+        Math.cos(a) * spd + dirBiasX,
+        Math.sin(a) * spd - 60,
+        3 + Math.random() * 4.5,
         color,
-        alpha: 1,
-        ttl: 0.35 + Math.random() * 0.25,
-        maxTtl: 0.6,
-        gravity: 480,
-      });
+        1,
+        0.35 + Math.random() * 0.25,
+        0.6,
+        480,
+      );
     }
   };
 
@@ -2077,15 +2352,7 @@ export default function App() {
     color: string,
     scale = 1,
   ) => {
-    w.floatingTexts.push({
-      x,
-      y,
-      vy: -72,
-      text,
-      color,
-      ttl: 0.85,
-      scale,
-    });
+    pushFloatingText(w, x, y, -72, text, color, 0.85, scale);
   };
 
   const spawnDrop = (
@@ -2430,7 +2697,7 @@ export default function App() {
           w.enemies.forEach((other) => {
             if (other.id !== e.id && !other.isBoss) other.aiState = 'DEATH';
           });
-          w.projectiles = [];
+          releaseAllToPool(w.projectiles, projectilePool);
           w.cutsceneActive = true;
           w.cutsceneTimer = 0;
           w.raniPos.cageBroken = true;
@@ -2440,7 +2707,7 @@ export default function App() {
           w.enemies.forEach((other) => {
             if (other.id !== e.id) other.aiState = 'DEATH';
           });
-          w.projectiles = [];
+          releaseAllToPool(w.projectiles, projectilePool);
           const memDur = getMemoryProfile(w.levelDef.id).durationSec;
           w.memoryTotal = memDur;
           w.memoryTimer = memDur;
@@ -2553,8 +2820,25 @@ export default function App() {
     if (storyStepRef.current > 0) {
       if (w) w.time += dt;
       storyTimerRef.current += dt;
-      // Single continuous silent 7.5-second opening cinema (Golden dusk -> Don Kaal abduction -> Sabre resolve)
-      if (storyTimerRef.current >= 7.5) {
+      const st = storyTimerRef.current;
+      const beatIndex: 1 | 2 | 3 = st < 3.6 ? 1 : st < 7.4 ? 2 : 3;
+      const beatProg =
+        beatIndex === 1
+          ? clamp(st / 3.6, 0, 1)
+          : beatIndex === 2
+            ? clamp((st - 3.6) / 3.8, 0, 1)
+            : clamp((st - 7.4) / 3.4, 0, 1);
+      playCutsceneCueOnce(`story_${beatIndex}`, getStorySceneCue(beatIndex), beatIndex > 1);
+      if (beatIndex === 2 && beatProg >= 0.48) {
+        triggerCutsceneBeatSfxOnce('story_2_clash', () => {
+          gameAudio.playSwordClash();
+          gameAudio.playBossRoar();
+        });
+      } else if (beatIndex === 3 && beatProg >= 0.36) {
+        triggerCutsceneBeatSfxOnce('story_3_slash', () => gameAudio.playSwordClash());
+      }
+      // 3 action-packed hand-drawn scenes (10.8s total): Bazaar Twirl -> Helipad Ambush -> Moonlit Sabre Oath
+      if (st >= 10.8) {
         finishStoryAndPlay();
       }
       return;
@@ -2639,17 +2923,17 @@ export default function App() {
       const meetX = w.raniPos.x - 95;
       if (Math.abs(p.x - meetX) > 10) {
         p.facingRight = p.x < meetX;
-        p.vx = (p.x < meetX ? 1 : -1) * 180;
+        p.vx = (p.x < meetX ? 1 : -1) * 260;
         p.x += p.vx * dt;
         p.anim = sheruSpriteRef.current!.getNextState(
-          {...p.anim, currentAction: 'WALK'},
+          {...p.anim, currentAction: 'RUN'},
           dt,
         );
       } else {
         p.vx = 0;
         p.facingRight = true;
         p.anim = sheruSpriteRef.current!.getNextState(
-          {...p.anim, currentAction: 'IDLE'},
+          {...p.anim, currentAction: w.cutsceneTimer < 0.95 ? 'SWORD_ATTACK' : 'IDLE'},
           dt,
         );
       }
@@ -2657,7 +2941,7 @@ export default function App() {
       const raniTargetX = meetX + 75;
       if (w.raniPos.x > raniTargetX + 8) {
         w.raniPos.facingRight = false;
-        w.raniPos.x -= 155 * dt;
+        w.raniPos.x -= 175 * dt;
         w.raniPos.anim = raniSpriteRef.current!.getNextState(
           {...w.raniPos.anim, currentAction: 'WALK'},
           dt,
@@ -2665,7 +2949,7 @@ export default function App() {
       } else {
         w.raniPos.facingRight = false;
         w.raniPos.anim = raniSpriteRef.current!.getNextState(
-          {...w.raniPos.anim, currentAction: w.cutsceneTimer > 1.8 ? 'JUMP' : 'IDLE'},
+          {...w.raniPos.anim, currentAction: 'JUMP'},
           dt,
         );
       }
@@ -2673,26 +2957,54 @@ export default function App() {
         spawnParticles(w, w.raniPos.x + 10, w.raniPos.y - 10, '#f472b6', 2, 120);
       }
 
-      w.particles = w.particles.filter((pt) => {
-        pt.ttl -= dt;
-        pt.x += pt.vx * dt;
-        pt.y += pt.vy * dt;
-        if (pt.gravity) pt.vy += pt.gravity * dt;
-        pt.alpha = clamp(pt.ttl / pt.maxTtl, 0, 1);
-        return pt.ttl > 0;
-      });
+      compactPoolInPlace(
+        w.particles,
+        (pt) => {
+          pt.ttl -= dt;
+          pt.x += pt.vx * dt;
+          pt.y += pt.vy * dt;
+          if (pt.gravity) pt.vy += pt.gravity * dt;
+          pt.alpha = clamp(pt.ttl / pt.maxTtl, 0, 1);
+          return pt.ttl > 0;
+        },
+        particlePool,
+      );
 
-      // Silent wordless Finale Rescue Cinema (no Hinglish or blocking caption overlay!)
-      publishHud({
-        ...lastHudRef.current,
-        cutsceneCaption: null,
-        bossName: null,
-        stageBanner: null,
-        memoryActive: false,
-      });
+      // Silent wordless Finale Rescue Cinema (1.35s collapse -> blackout -> 4.8s action-dance sunrise finale)
+      if (w.cutsceneTimer >= 1.35) {
+        playCutsceneCueOnce(`finale_z${w.levelDef.id}`, 'rescue', true);
+      }
+      if (w.cutsceneTimer >= 2.88) {
+        triggerCutsceneBeatSfxOnce('finale_victory_swirl', () => gameAudio.playLevelUpStinger());
+      }
+      if (
+        lastHudRef.current.cutsceneCaption !== null ||
+        lastHudRef.current.bossName !== null ||
+        lastHudRef.current.stageBanner !== null ||
+        lastHudRef.current.memoryActive
+      ) {
+        publishHud({
+          ...lastHudRef.current,
+          cutsceneCaption: null,
+          bossName: null,
+          stageBanner: null,
+          memoryActive: false,
+        });
+      }
 
-      if (w.cutsceneTimer >= 3.8) {
+      if (w.cutsceneTimer >= 6.15) {
         runStatsRef.current.totalTimeSec = w.runTimeSec;
+        publishHud(
+          {
+            ...lastHudRef.current,
+            runTimeSec: w.runTimeSec,
+            cutsceneCaption: null,
+            bossName: null,
+            stageBanner: null,
+            memoryActive: false,
+          },
+          true,
+        );
         setGameState((prev) => ({...prev, status: 'VICTORY'}));
       }
       return;
@@ -2702,6 +3014,20 @@ export default function App() {
     if (w.memoryTimer > 0) {
       w.memoryTimer = Math.max(0, w.memoryTimer - dt);
       const memProgress = clamp(1 - w.memoryTimer / Math.max(0.1, w.memoryTotal), 0, 1);
+      playCutsceneCueOnce(
+        `mem_z${w.memoryZoneId}_${Math.round(w.memoryTotal * 10)}_${w.runTimeSec.toFixed(0)}`,
+        getMemorySceneCue(w.memoryZoneId),
+        true,
+      );
+      if (w.memoryZoneId === 6 && memProgress >= 0.56) {
+        triggerCutsceneBeatSfxOnce(`mem6_clash_${Math.round(w.runTimeSec)}`, () =>
+          gameAudio.playSwordClash(),
+        );
+      } else if (w.memoryZoneId === 7 && memProgress >= 0.48) {
+        triggerCutsceneBeatSfxOnce(`mem7_slash_${Math.round(w.runTimeSec)}`, () =>
+          gameAudio.playSwordClash(),
+        );
+      }
       const choreo = getMemoryChoreography(w.memoryZoneId, memProgress);
       p.anim = sheruSpriteRef.current!.getNextState(
         {...p.anim, currentAction: choreo.sheruAction},
@@ -2711,13 +3037,21 @@ export default function App() {
         {...w.raniPos.anim, currentAction: choreo.raniAction},
         dt * choreo.raniRate,
       );
-      publishHud({
-        ...lastHudRef.current,
-        cutsceneCaption: null,
-        bossName: null,
-        stageBanner: null,
-        memoryActive: w.memoryTimer > 0,
-      });
+      const memActive = w.memoryTimer > 0;
+      if (
+        lastHudRef.current.cutsceneCaption !== null ||
+        lastHudRef.current.bossName !== null ||
+        lastHudRef.current.stageBanner !== null ||
+        lastHudRef.current.memoryActive !== memActive
+      ) {
+        publishHud({
+          ...lastHudRef.current,
+          cutsceneCaption: null,
+          bossName: null,
+          stageBanner: null,
+          memoryActive: memActive,
+        });
+      }
 
       if (w.memoryTimer <= 0 && !transitionAdInFlightRef.current) {
         const nextLvl = w.levelDef.id + 1;
@@ -2766,20 +3100,30 @@ export default function App() {
         {...p.anim, currentAction: 'DEATH'},
         dt,
       );
-      w.particles = w.particles.filter((pt) => {
-        pt.ttl -= dt;
-        pt.x += pt.vx * dt;
-        pt.y += pt.vy * dt;
-        if (pt.gravity) pt.vy += pt.gravity * dt;
-        pt.alpha = clamp(pt.ttl / pt.maxTtl, 0, 1);
-        return pt.ttl > 0;
-      });
+      compactPoolInPlace(
+        w.particles,
+        (pt) => {
+          pt.ttl -= dt;
+          pt.x += pt.vx * dt;
+          pt.y += pt.vy * dt;
+          if (pt.gravity) pt.vy += pt.gravity * dt;
+          pt.alpha = clamp(pt.ttl / pt.maxTtl, 0, 1);
+          return pt.ttl > 0;
+        },
+        particlePool,
+      );
       if (p.deathTimer <= 0) {
+        const activeBoss = w.bossState === 'ACTIVE' ? w.levelDef.boss : null;
+        setGameOverBossInfo(
+          activeBoss ? {name: activeBoss.bossName, title: activeBoss.bossTitle} : null,
+        );
         setGameState((prev) => ({...prev, status: 'GAME_OVER'}));
       }
       return;
     }
 
+    lastCutsceneAudioCueRef.current = '';
+    lastCutsceneActionSfxRef.current = '';
     w.runTimeSec += dt;
     runStatsRef.current.totalTimeSec = w.runTimeSec;
 
@@ -3088,14 +3432,12 @@ export default function App() {
           // Push bullet origin +12px cleanly clear ahead of the gun barrel nozzle
           const bx = muzzleX + Math.cos(a) * 12;
           const by = muzzleY + Math.sin(a) * 12;
-          w.projectiles.push({
-            id: `p_bul_${w.time}_${b}_${Math.random()}`,
+          pushProjectile(w, {
+            idPrefix: 'p_bul',
             fromPlayer: true,
             kind: 'bullet',
             x: bx,
             y: by,
-            prevX: bx,
-            prevY: by,
             spawnX: bx,
             spawnY: by,
             vx: Math.cos(a) * spec.speed,
@@ -3106,40 +3448,43 @@ export default function App() {
             color: spec.color,
             piercing: spec.piercing,
             armorBreak: spec.armorBreak,
-            hitIds: new Set(),
           });
         }
 
-        for (let s = 0; s < 3; s++) {
-          w.particles.push({
-            x: muzzleX + dirSign * (2 + s * 3),
-            y: muzzleY + (Math.random() - 0.5) * 4,
-            vx: dirSign * (45 + Math.random() * 55),
-            vy: -28 - Math.random() * 35,
-            size: 3 + Math.random() * 2.5,
-            color: '#e2e8f0',
-            alpha: 0.65,
-            ttl: 0.24 + Math.random() * 0.14,
-            maxTtl: 0.38,
-            gravity: -30,
-          });
+        const smokeCount = qualityTierRef.current === 0 ? 1 : 3;
+        trimOldestToPool(w.particles, qualityTierRef.current === 2 ? 90 : qualityTierRef.current === 1 ? 56 : 32, particlePool);
+        for (let s = 0; s < smokeCount; s++) {
+          pushParticle(
+            w,
+            muzzleX + dirSign * (2 + s * 3),
+            muzzleY + (Math.random() - 0.5) * 4,
+            dirSign * (45 + Math.random() * 55),
+            -28 - Math.random() * 35,
+            3 + Math.random() * 2.5,
+            '#e2e8f0',
+            0.65,
+            0.24 + Math.random() * 0.14,
+            0.38,
+            -30,
+          );
         }
 
-        w.particles.push({
-          x: ejectX,
-          y: ejectY,
-          vx: -dirSign * (85 + Math.random() * 65),
-          vy: -170 - Math.random() * 70,
-          size: 5,
-          color: p.equippedGun === 'heavy_shotgun' ? '#ef4444' : '#fbbf24',
-          alpha: 1,
-          ttl: 0.62,
-          maxTtl: 0.62,
-          gravity: 700,
-          isShell: true,
-          rot: Math.random() * Math.PI,
-          vRot: (Math.random() > 0.5 ? 1 : -1) * 14,
-        });
+        pushParticle(
+          w,
+          ejectX,
+          ejectY,
+          -dirSign * (85 + Math.random() * 65),
+          -170 - Math.random() * 70,
+          5,
+          p.equippedGun === 'heavy_shotgun' ? '#ef4444' : '#fbbf24',
+          1,
+          0.62,
+          0.62,
+          700,
+          true,
+          Math.random() * Math.PI,
+          (Math.random() > 0.5 ? 1 : -1) * 14,
+        );
 
         if (p.equippedGun === 'syndicate_smg') gameAudio.playSmgShot();
         else if (p.equippedGun === 'heavy_shotgun') {
@@ -3190,15 +3535,15 @@ export default function App() {
         p.vx += (p.facingRight ? 1 : -1) * 145;
       }
 
-      w.slashArcs.push({
-        x: pcx,
-        y: p.y + 44,
-        facingRight: p.facingRight,
-        kind: p.attackKind,
-        isKatana: p.swordTier === 2,
-        ttl: p.attackTimer,
-        maxTtl: p.attackTimer,
-      });
+      const arc = slashArcPool.acquire();
+      arc.x = pcx;
+      arc.y = p.y + 44;
+      arc.facingRight = p.facingRight;
+      arc.kind = p.attackKind;
+      arc.isKatana = p.swordTier === 2;
+      arc.ttl = p.attackTimer;
+      arc.maxTtl = p.attackTimer;
+      w.slashArcs.push(arc);
       if (p.attackKind === 'KNIFE_1' || p.attackKind === 'KNIFE_2') {
         gameAudio.playKnifeSlash();
       } else {
@@ -3212,17 +3557,18 @@ export default function App() {
     if (p.dashTimer > 0) {
       p.dashTimer -= dt;
       p.vy = 0;
-      if (Math.floor(w.time * 40) % 2 === 0) {
-        w.afterimages.push({
-          x: p.x,
-          y: p.y,
-          w: p.drawSize,
-          h: p.drawSize,
-          facingRight: p.facingRight,
-          action: p.anim.currentAction,
-          frame: p.anim.currentFrame,
-          alpha: 0.45,
-        });
+      const stepDiv = qualityTierRef.current === 0 ? 4 : 2;
+      if (Math.floor(w.time * 40) % stepDiv === 0) {
+        const after = afterimagePool.acquire();
+        after.x = p.x;
+        after.y = p.y;
+        after.w = p.drawSize;
+        after.h = p.drawSize;
+        after.facingRight = p.facingRight;
+        after.action = p.anim.currentAction;
+        after.frame = p.anim.currentFrame;
+        after.alpha = 0.45;
+        w.afterimages.push(after);
       }
     } else if (p.hurtTimer <= 0) {
       p.crouching = p.grounded && moveY > 0.45 && Math.abs(moveX) < 0.3;
@@ -3866,14 +4212,12 @@ export default function App() {
             e.aiTimer = 1.35;
             e.aimLaserActive = false;
             gameAudio.playArcadeLaser();
-            w.projectiles.push({
-              id: `drone_p_${e.id}_${w.time}`,
+            pushProjectile(w, {
+              idPrefix: 'drone_p',
               fromPlayer: false,
               kind: 'laser',
               x: ecx,
               y: ecy + 8,
-              prevX: ecx,
-              prevY: ecy + 8,
               vx: Math.cos(e.aimAngle) * 430,
               vy: Math.sin(e.aimAngle) * 430,
               radius: 6,
@@ -3948,14 +4292,12 @@ export default function App() {
             const spd = assistOnRef.current ? 420 : 490;
             const bx = ecx + (e.facingRight ? 44 : -44);
             const by = e.y + 32;
-            w.projectiles.push({
-              id: `proj_${e.id}_${w.time}`,
+            pushProjectile(w, {
+              idPrefix: 'proj',
               fromPlayer: false,
               kind: 'laser',
               x: bx,
               y: by,
-              prevX: bx,
-              prevY: by,
               vx: Math.cos(e.aimAngle) * spd,
               vy: Math.sin(e.aimAngle) * spd,
               radius: 7,
@@ -3974,14 +4316,12 @@ export default function App() {
               e.attackKind = 'SHOOT';
               gameAudio.playKnifeSlash();
               const a = Math.atan2(pcy - (e.y + 32), pcx - ecx);
-              w.projectiles.push({
-                id: `proj_${e.id}_${w.time}`,
+              pushProjectile(w, {
+                idPrefix: 'proj',
                 fromPlayer: false,
                 kind: 'shuriken',
                 x: ecx,
                 y: e.y + 32,
-                prevX: ecx,
-                prevY: e.y + 32,
                 vx: Math.cos(a) * 460,
                 vy: Math.sin(a) * 460,
                 radius: 8,
@@ -4007,14 +4347,12 @@ export default function App() {
               const offsets = e.phase2 ? [-0.22, 0, 0.22] : [-0.12, 0.12];
               for (const offset of offsets) {
                 const a = baseA + offset;
-                w.projectiles.push({
-                  id: `kala_wave_${e.id}_${offset}_${w.time}`,
+                pushProjectile(w, {
+                  idPrefix: 'kala_wave',
                   fromPlayer: false,
                   kind: 'shuriken',
                   x: ecx,
                   y: e.y + 38,
-                  prevX: ecx,
-                  prevY: e.y + 38,
                   vx: Math.cos(a) * (e.phase2 ? 470 : 420),
                   vy: Math.sin(a) * (e.phase2 ? 470 : 420),
                   radius: 9,
@@ -4042,8 +4380,8 @@ export default function App() {
               addTrauma(w, 0.42);
               const swSpeed = e.phase2 ? 450 : 380;
               for (const sdir of [-1, 1]) {
-                w.projectiles.push({
-                  id: `sw_${e.id}_${sdir}_${w.time}`,
+                pushProjectile(w, {
+                  idPrefix: 'sw',
                   fromPlayer: false,
                   kind: 'shockwave',
                   x: ecx + sdir * 30,
@@ -4061,14 +4399,12 @@ export default function App() {
               if (e.phase2) {
                 // High arc debris shrapnel burst forcing aerial or dodge positioning
                 for (const vxArc of [-220, 220]) {
-                  w.projectiles.push({
-                    id: `rhino_arc_${e.id}_${vxArc}_${w.time}`,
+                  pushProjectile(w, {
+                    idPrefix: 'rhino_arc',
                     fromPlayer: false,
                     kind: 'acid',
                     x: ecx,
                     y: e.y + 18,
-                    prevX: ecx,
-                    prevY: e.y + 18,
                     vx: vxArc,
                     vy: -420,
                     radius: 10,
@@ -4089,16 +4425,14 @@ export default function App() {
               const by = e.y + 30;
               const baseA = Math.atan2(pcy - by - 45, pcx - bx);
               const fan = e.phase2 ? [-0.28, -0.14, 0, 0.14, 0.28] : [-0.18, 0, 0.18];
-              fan.forEach((offset, idx) => {
-                const a = baseA + offset;
-                w.projectiles.push({
-                  id: `acid_${e.id}_${idx}_${w.time}`,
+              for (let idx = 0; idx < fan.length; idx++) {
+                const a = baseA + fan[idx];
+                pushProjectile(w, {
+                  idPrefix: 'acid',
                   fromPlayer: false,
                   kind: 'acid',
                   x: bx,
                   y: by,
-                  prevX: bx,
-                  prevY: by,
                   vx: Math.cos(a) * 450,
                   vy: Math.sin(a) * 450,
                   radius: 9,
@@ -4106,7 +4440,7 @@ export default function App() {
                   ttl: 2.2,
                   color: '#34d399',
                 });
-              });
+              }
             } else if (pat === 1) {
               e.aiTimer = 0.4;
               e.attackKind = 'WHIP';
@@ -4125,7 +4459,10 @@ export default function App() {
             } else {
               e.aiTimer = 0.42;
               e.attackKind = 'SUMMON';
-              const drones = w.enemies.filter((o) => o.isDrone && o.aiState !== 'DEATH').length;
+              let drones = 0;
+              for (let o = 0; o < w.enemies.length; o++) {
+                if (w.enemies[o].isDrone && w.enemies[o].aiState !== 'DEATH') drones++;
+              }
               if (drones < 2) {
                 w.enemies.push(
                   createEnemy({
@@ -4160,14 +4497,12 @@ export default function App() {
                 const spread = (bIdx - (shots - 1) / 2) * 0.085;
                 const a = e.aimAngle + spread;
                 const spd = e.phase2 ? 580 : 490;
-                w.projectiles.push({
-                  id: `kaal_gun_${bIdx}_${w.time}`,
+                pushProjectile(w, {
+                  idPrefix: 'kaal_gun',
                   fromPlayer: false,
                   kind: 'gold_bullet',
                   x: bx,
                   y: by,
-                  prevX: bx,
-                  prevY: by,
                   vx: Math.cos(a) * spd,
                   vy: Math.sin(a) * spd,
                   radius: 7.5,
@@ -4193,7 +4528,10 @@ export default function App() {
             } else {
               e.aiTimer = 0.45;
               e.attackKind = 'SUMMON';
-              const reinforcements = w.enemies.filter((o) => o.spawnedFromWave && o.aiState !== 'DEATH').length;
+              let reinforcements = 0;
+              for (let o = 0; o < w.enemies.length; o++) {
+                if (w.enemies[o].spawnedFromWave && w.enemies[o].aiState !== 'DEATH') reinforcements++;
+              }
               if (reinforcements < 2) {
                 w.enemies.push(
                   createEnemy({
@@ -4225,8 +4563,8 @@ export default function App() {
             gameAudio.playChiptuneExplosion();
             addTrauma(w, 0.52);
             for (const sdir of [-1, 1]) {
-              w.projectiles.push({
-                id: `msw_${sdir}_${w.time}`,
+              pushProjectile(w, {
+                idPrefix: 'msw',
                 fromPlayer: false,
                 kind: 'shockwave',
                 x: ecx + sdir * 24,
@@ -4473,139 +4811,167 @@ export default function App() {
       }
     }
 
-    w.enemies = w.enemies.filter((e) => !(e.aiState === 'DEATH' && e.deathTimer <= 0));
-
-    // --- UPDATE PROJECTILES ---
-    w.projectiles = w.projectiles.filter((proj) => {
-      proj.ttl -= dt;
-      proj.prevX = proj.x;
-      proj.prevY = proj.y;
-      proj.x += proj.vx * dt;
-      proj.y += proj.vy * dt;
-      if (proj.kind === 'acid') proj.vy += 380 * dt;
-      if (proj.ttl <= 0) return false;
-
-      if (proj.kind !== 'shockwave') {
-        for (const plat of w.platforms) {
-          if (!plat.oneWay && aabbOverlap(proj.x - 3, proj.y - 3, 6, 6, plat.x, plat.y, plat.width, plat.height)) {
-            spawnParticles(w, proj.x, proj.y, proj.color, 4, 120);
-            return false;
-          }
-        }
+    let writeEnemyIdx = 0;
+    for (let i = 0; i < w.enemies.length; i++) {
+      const en = w.enemies[i];
+      if (!(en.aiState === 'DEATH' && en.deathTimer <= 0)) {
+        if (writeEnemyIdx !== i) w.enemies[writeEnemyIdx] = en;
+        writeEnemyIdx++;
       }
+    }
+    w.enemies.length = writeEnemyIdx;
 
-      const pHitY = p.crouching ? p.y + 42 : p.y + 8;
-      const pHitH = p.crouching ? p.h - 42 : p.h - 8;
+    // --- UPDATE PROJECTILES (Zero-GC Pooled Compaction) ---
+    compactPoolInPlace(
+      w.projectiles,
+      (proj) => {
+        proj.ttl -= dt;
+        proj.prevX = proj.x;
+        proj.prevY = proj.y;
+        proj.x += proj.vx * dt;
+        proj.y += proj.vy * dt;
+        if (proj.kind === 'acid') proj.vy += 380 * dt;
+        if (proj.ttl <= 0) return false;
 
-      if (!proj.fromPlayer) {
-        if (
-          aabbOverlap(
-            proj.x - proj.radius,
-            proj.y - proj.radius,
-            proj.radius * 2,
-            proj.radius * 2,
-            p.x,
-            pHitY,
-            p.w,
-            pHitH,
-          )
-        ) {
-          hurtPlayer(p, w, proj.damage, proj.vx >= 0 ? 1 : -1);
-          return false;
-        }
-      } else {
-        for (const c of w.crates) {
-          if (!c.broken && aabbOverlap(proj.x - proj.radius, proj.y - proj.radius, proj.radius * 2, proj.radius * 2, c.x, c.y, c.w, c.h)) {
-            c.hp -= 1;
-            c.hitFlash = 0.12;
-            spawnParticles(w, proj.x, proj.y, '#d97706', 6, 160);
-            if (c.hp <= 0) {
-              c.broken = true;
-              gameAudio.playChiptuneExplosion();
-              spawnDrop(w, c.drop, c.x + c.w / 2, c.y + 10, `drop_${c.id}`);
+        if (proj.kind !== 'shockwave') {
+          for (const plat of w.platforms) {
+            if (!plat.oneWay && aabbOverlap(proj.x - 3, proj.y - 3, 6, 6, plat.x, plat.y, plat.width, plat.height)) {
+              spawnParticles(w, proj.x, proj.y, proj.color, 4, 120);
+              return false;
             }
-            if (!proj.piercing) return false;
           }
         }
 
-        for (const e of w.enemies) {
-          if (e.aiState === 'DEATH' || proj.hitIds?.has(e.id)) continue;
+        const pHitY = p.crouching ? p.y + 42 : p.y + 8;
+        const pHitH = p.crouching ? p.h - 42 : p.h - 8;
 
-          // Active NPC & Boss Projectile Dodge Reaction when player bullets approach
-          const approachDx = e.x + e.w / 2 - proj.x;
-          const approachDy = Math.abs(e.y + e.h / 2 - proj.y);
-          if (
-            !proj.armorBreak &&
-            Math.sign(proj.vx) === Math.sign(approachDx) &&
-            Math.abs(approachDx) > 36 &&
-            Math.abs(approachDx) < 165 &&
-            approachDy < e.h * 0.65
-          ) {
-            tryEnemyEvade(e, w, Math.sign(proj.vx) || 1, false);
-          }
-
-          if (e.aiState === 'EVADE' && e.evadeTimer > 0.08 && !proj.piercing) {
-            continue;
-          }
-
+        if (!proj.fromPlayer) {
           if (
             aabbOverlap(
               proj.x - proj.radius,
               proj.y - proj.radius,
               proj.radius * 2,
               proj.radius * 2,
-              e.x,
-              e.y,
-              e.w,
-              e.h,
+              p.x,
+              pHitY,
+              p.w,
+              pHitH,
             )
           ) {
-            proj.hitIds?.add(e.id);
-            const dir = Math.sign(proj.vx) || 1;
-            const isFront = (dir > 0) !== e.facingRight;
-            damageEnemy(
-              e,
-              p,
-              w,
-              proj.damage,
-              Boolean(proj.armorBreak),
-              dir * 130,
-              -80,
-              isFront,
-            );
-            if (!proj.piercing) return false;
+            hurtPlayer(p, w, proj.damage, proj.vx >= 0 ? 1 : -1);
+            return false;
+          }
+        } else {
+          for (const c of w.crates) {
+            if (!c.broken && aabbOverlap(proj.x - proj.radius, proj.y - proj.radius, proj.radius * 2, proj.radius * 2, c.x, c.y, c.w, c.h)) {
+              c.hp -= 1;
+              c.hitFlash = 0.12;
+              spawnParticles(w, proj.x, proj.y, '#d97706', 6, 160);
+              if (c.hp <= 0) {
+                c.broken = true;
+                gameAudio.playChiptuneExplosion();
+                spawnDrop(w, c.drop, c.x + c.w / 2, c.y + 10, `drop_${c.id}`);
+              }
+              if (!proj.piercing) return false;
+            }
+          }
+
+          for (const e of w.enemies) {
+            if (e.aiState === 'DEATH' || proj.hitIds?.has(e.id)) continue;
+
+            // Active NPC & Boss Projectile Dodge Reaction when player bullets approach
+            const approachDx = e.x + e.w / 2 - proj.x;
+            const approachDy = Math.abs(e.y + e.h / 2 - proj.y);
+            if (
+              !proj.armorBreak &&
+              Math.sign(proj.vx) === Math.sign(approachDx) &&
+              Math.abs(approachDx) > 36 &&
+              Math.abs(approachDx) < 165 &&
+              approachDy < e.h * 0.65
+            ) {
+              tryEnemyEvade(e, w, Math.sign(proj.vx) || 1, false);
+            }
+
+            if (e.aiState === 'EVADE' && e.evadeTimer > 0.08 && !proj.piercing) {
+              continue;
+            }
+
+            if (
+              aabbOverlap(
+                proj.x - proj.radius,
+                proj.y - proj.radius,
+                proj.radius * 2,
+                proj.radius * 2,
+                e.x,
+                e.y,
+                e.w,
+                e.h,
+              )
+            ) {
+              proj.hitIds?.add(e.id);
+              const dir = Math.sign(proj.vx) || 1;
+              const isFront = (dir > 0) !== e.facingRight;
+              damageEnemy(
+                e,
+                p,
+                w,
+                proj.damage,
+                Boolean(proj.armorBreak),
+                dir * 130,
+                -80,
+                isFront,
+              );
+              if (!proj.piercing) return false;
+            }
           }
         }
-      }
-      return true;
-    });
+        return true;
+      },
+      projectilePool,
+    );
 
-    // --- UPDATE SLASH ARCS, PARTICLES, AFTERIMAGES, FLOATING TEXT ---
-    w.slashArcs = w.slashArcs.filter((arc) => {
-      arc.ttl -= dt;
-      arc.x = p.x + p.w / 2;
-      arc.y = p.y + 44;
-      return arc.ttl > 0;
-    });
+    // --- UPDATE SLASH ARCS, PARTICLES, AFTERIMAGES, FLOATING TEXT (Zero-GC Pooled Compaction) ---
+    compactPoolInPlace(
+      w.slashArcs,
+      (arc) => {
+        arc.ttl -= dt;
+        arc.x = p.x + p.w / 2;
+        arc.y = p.y + 44;
+        return arc.ttl > 0;
+      },
+      slashArcPool,
+    );
 
-    w.particles = w.particles.filter((pt) => {
-      pt.ttl -= dt;
-      pt.x += pt.vx * dt;
-      pt.y += pt.vy * dt;
-      if (pt.gravity) pt.vy += pt.gravity * dt;
-      if (pt.rot !== undefined && pt.vRot !== undefined) pt.rot += pt.vRot * dt;
-      pt.alpha = clamp(pt.ttl / pt.maxTtl, 0, 1);
-      return pt.ttl > 0;
-    });
-    w.afterimages = w.afterimages.filter((a) => {
-      a.alpha -= dt * 2.5;
-      return a.alpha > 0;
-    });
-    w.floatingTexts = w.floatingTexts.filter((ft) => {
-      ft.ttl -= dt;
-      ft.y += ft.vy * dt;
-      return ft.ttl > 0;
-    });
+    compactPoolInPlace(
+      w.particles,
+      (pt) => {
+        pt.ttl -= dt;
+        pt.x += pt.vx * dt;
+        pt.y += pt.vy * dt;
+        if (pt.gravity) pt.vy += pt.gravity * dt;
+        if (pt.rot !== undefined && pt.vRot !== undefined) pt.rot += pt.vRot * dt;
+        pt.alpha = clamp(pt.ttl / pt.maxTtl, 0, 1);
+        return pt.ttl > 0;
+      },
+      particlePool,
+    );
+    compactPoolInPlace(
+      w.afterimages,
+      (a) => {
+        a.alpha -= dt * 2.5;
+        return a.alpha > 0;
+      },
+      afterimagePool,
+    );
+    compactPoolInPlace(
+      w.floatingTexts,
+      (ft) => {
+        ft.ttl -= dt;
+        ft.y += ft.vy * dt;
+        return ft.ttl > 0;
+      },
+      floatingTextPool,
+    );
 
     // --- FULL-SCREEN CENTERED PLAYER TRACKING CAMERA ---
     const vp = viewportRef.current;
@@ -4677,7 +5043,7 @@ export default function App() {
   // --- RENDER FRAME ---
   const draw = (ctx: CanvasRenderingContext2D) => {
     const vp = viewportRef.current;
-    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const dpr = computeAdaptiveDpr(vp.cssW, vp.cssH, qualityTierRef.current);
     const targetW = Math.max(1, Math.floor(vp.cssW * dpr));
     const targetH = Math.max(1, Math.floor(vp.cssH * dpr));
     if (ctx.canvas.width !== targetW || ctx.canvas.height !== targetH) {
@@ -4689,105 +5055,47 @@ export default function App() {
     const viewW = targetW / uniformScale;
     vp.viewW = viewW;
     ctx.setTransform(uniformScale, 0, 0, uniformScale, 0, 0);
-    ctx.clearRect(0, 0, viewW, viewH);
+    ctx.imageSmoothingEnabled = false;
 
     const w = worldRef.current;
     const p = playerRef.current;
     if (!w || !p) return;
 
-    // --- WORDLESS CONTINUOUS OPENING CINEMA (Peaceful Dusk -> Rani Abducted -> Sabre Resolve) ---
+    // --- WORDLESS HAND-DRAWN 3-SCENE OPENING STORY (Bazaar Twirl -> Helipad Ambush -> Moonlit Sabre Oath) ---
     if (storyStepRef.current > 0) {
       const st = storyTimerRef.current;
+      const beatIndex: 1 | 2 | 3 = st < 3.6 ? 1 : st < 7.4 ? 2 : 3;
+      const beatProg =
+        beatIndex === 1
+          ? clamp(st / 3.6, 0, 1)
+          : beatIndex === 2
+            ? clamp((st - 3.6) / 3.8, 0, 1)
+            : clamp((st - 7.4) / 3.4, 0, 1);
       const raniSpr = raniSpriteRef.current!;
       const sheruSpr = sheruSpriteRef.current!;
-      const kaalSpr = enemySpritesRef.current.don_kaal;
-      const cxMid = viewW * 0.5;
-      const floorY = Math.round(viewH * 0.78);
-
-      if (st < 2.5) {
-        drawPeacefulStartBackdrop(ctx, viewW, viewH, w.time, assets.bg_neon_market);
-        ctx.fillStyle = '#29150e';
-        ctx.fillRect(0, floorY, viewW, viewH - floorY);
-        ctx.fillStyle = '#f59e0b';
-        ctx.fillRect(0, floorY, viewW, 5);
-        const shift = Math.min(72, st * 30);
-        const sFrm = Math.floor(w.time * 7) % 16;
-        const rFrm = Math.floor(w.time * 6) % 16;
-        drawGroundShadow(ctx, cxMid - 64 + shift, floorY + 2, 54, 0.36);
-        drawGroundShadow(ctx, cxMid + 64 + shift, floorY + 2, 46, 0.34);
-        sheruSpr.draw(ctx, {currentAction: st > 1.9 ? 'IDLE' : 'WALK', currentFrame: sFrm, timer: 0}, cxMid - 120 + shift, floorY - 108, 114, 114, assets);
-        ctx.save();
-        ctx.translate(cxMid + 114 + shift, floorY - 104);
-        ctx.scale(-1, 1);
-        raniSpr.draw(ctx, {currentAction: st > 1.9 ? 'IDLE' : 'WALK', currentFrame: rFrm, timer: 0}, 0, 0, 108, 108, assets);
-        ctx.restore();
-      } else if (st < 5.3) {
-        const subT = st - 2.5;
-        drawCoverBackground(ctx, assets.bg_neon_market, viewW, viewH, 160 + subT * 20, 0.25);
-        drawCityMidgroundParallax(ctx, LEVELS[0], 180, viewW, viewH, w.time);
-        ctx.fillStyle = '#0f172a';
-        ctx.fillRect(0, floorY, viewW, viewH - floorY);
-        ctx.fillStyle = '#ef4444';
-        ctx.fillRect(0, floorY, viewW, 5);
-        if (subT < 0.35) {
-          ctx.fillStyle = `rgba(239, 68, 68, ${0.46 * (1 - subT / 0.35)})`;
-          ctx.fillRect(0, 0, viewW, viewH);
-        }
-        const sKnockX = cxMid - Math.min(145, 70 + subT * 45);
-        drawGroundShadow(ctx, sKnockX + 54, floorY + 2, 54, 0.4);
-        sheruSpr.draw(ctx, {currentAction: 'HURT', currentFrame: 2, timer: 0}, sKnockX, floorY - 106, 114, 114, assets);
-
-        const kaalY = subT < 0.42 ? floorY - 340 + (subT / 0.42) * 195 : floorY - 145;
-        drawGroundShadow(ctx, cxMid + 4, floorY + 2, 76, 0.48);
-        if (kaalSpr) {
-          ctx.save();
-          ctx.translate(cxMid + 72, kaalY);
-          ctx.scale(-1, 1);
-          kaalSpr.draw(ctx, {currentAction: subT > 0.5 && subT < 1.9 ? 'ATTACK' : 'IDLE', currentFrame: Math.floor(w.time * 8) % 16, timer: 0}, 0, 0, 148, 148, assets);
-          ctx.restore();
-        }
-        const rx = cxMid + Math.min(120, 86 + subT * 10);
-        const ry = floorY - 108 - (subT > 1.3 ? Math.min(95, (subT - 1.3) * 65) : 0);
-        ctx.save();
-        ctx.translate(rx + 108, ry);
-        ctx.scale(-1, 1);
-        raniSpr.draw(ctx, {currentAction: 'JUMP', currentFrame: 4, timer: 0}, 0, 0, 108, 108, assets);
-        ctx.restore();
-        ctx.strokeStyle = Math.floor(w.time * 14) % 2 === 0 ? '#ef4444' : '#facc15';
-        ctx.lineWidth = 3;
-        ctx.strokeRect(rx - 10, ry - 12, 128, 126);
-        for (let bar = 16; bar < 118; bar += 24) {
-          ctx.beginPath();
-          ctx.moveTo(rx - 10 + bar, ry - 12);
-          ctx.lineTo(rx - 10 + bar, ry + 114);
-          ctx.stroke();
-        }
-      } else {
-        const subT = st - 5.3;
-        drawCoverBackground(ctx, assets.bg_neon_market, viewW, viewH, 280, 0.25);
-        drawCityMidgroundParallax(ctx, LEVELS[0], 340, viewW, viewH, w.time);
-        ctx.fillStyle = '#0f172a';
-        ctx.fillRect(0, floorY, viewW, viewH - floorY);
-        ctx.fillStyle = '#f59e0b';
-        ctx.fillRect(0, floorY, viewW, 5);
-        const cx = cxMid - 66;
-        const auraR = 95 + Math.sin(w.time * 10) * 12;
-        const g = ctx.createRadialGradient(cx + 66, floorY - 70, 12, cx + 66, floorY - 70, auraR);
-        g.addColorStop(0, 'rgba(251, 191, 36, 0.48)');
-        g.addColorStop(1, 'rgba(251, 191, 36, 0)');
-        ctx.fillStyle = g;
-        ctx.beginPath();
-        ctx.arc(cx + 66, floorY - 70, auraR, 0, Math.PI * 2);
-        ctx.fill();
-        drawGroundShadow(ctx, cx + 66, floorY + 2, 66, 0.44);
-        const heroAct = subT < 1.2 ? 'SWORD_ATTACK' : 'IDLE';
-        const heroFrame = subT < 1.2 ? Math.floor((subT / 1.2) * 12) % 16 : Math.floor(w.time * 6) % 16;
-        sheruSpr.draw(ctx, {currentAction: heroAct, currentFrame: heroFrame, timer: 0}, cx, floorY - 126, 132, 132, assets);
-        ctx.fillStyle = '#ffffff';
-        ctx.fillRect(cx + 76, floorY - 104, 16, 2.5);
-        ctx.fillRect(cx + 83, floorY - 111, 2.5, 16);
-      }
-      drawMemoryCinemaVignette(ctx, viewW, viewH, w.time, st / 7.5);
+      const kaalSpr = enemySpritesRef.current.don_kaal ?? null;
+      const gunnerSpr = enemySpritesRef.current.neon_gunner ?? null;
+      const kaalAnim: SpriteAnimationState = {
+        currentAction: beatProg > 0.22 && beatProg < 0.78 ? 'SWORD_ATTACK' : 'GUARD',
+        currentFrame: Math.floor(w.time * 12) % 16,
+        timer: 0,
+      };
+      drawHyperframeStoryBeat(
+        ctx,
+        beatIndex,
+        sheruSpr,
+        p.anim,
+        raniSpr,
+        w.raniPos.anim,
+        kaalSpr,
+        kaalAnim,
+        assets,
+        viewW,
+        viewH,
+        w.time,
+        beatProg,
+        {donKaal: kaalSpr, neonGunner: gunnerSpr},
+      );
       return;
     }
 
@@ -4806,6 +5114,10 @@ export default function App() {
         viewH,
         w.time,
         progress,
+        {
+          donKaal: enemySpritesRef.current.don_kaal ?? null,
+          neonGunner: enemySpritesRef.current.neon_gunner ?? null,
+        },
       );
       return;
     }
@@ -4830,6 +5142,24 @@ export default function App() {
       ctx.scale(-1, 1);
       raniSpriteRef.current!.draw(ctx, w.raniPos.anim, 0, 0, 110, 110, assets);
       ctx.restore();
+      return;
+    }
+
+    // --- ZONE 8 BESPOKE HAND-DRAWN LIBERATION FINALE CINEMA (After Don Kaal Collapse + Cage Shatter) ---
+    if (w.cutsceneActive && w.cutsceneTimer >= 1.35) {
+      const finaleProg = clamp((w.cutsceneTimer - 1.35) / 4.8, 0, 1);
+      drawHyperframeFinaleScene(
+        ctx,
+        sheruSpriteRef.current!,
+        p.anim,
+        raniSpriteRef.current!,
+        w.raniPos.anim,
+        assets,
+        viewW,
+        viewH,
+        w.time,
+        finaleProg,
+      );
       return;
     }
 
@@ -4907,7 +5237,6 @@ export default function App() {
       const cx = c.x - camX;
       if (cx < -100 || cx > viewW + 100) continue;
       drawGroundShadow(ctx, cx + c.w / 2, c.y + c.h, c.w * 0.9, 0.4);
-      ctx.save();
       drawAsset(ctx, assets.wooden_crate, cx, c.y, c.w, c.h, (cCtx) => {
         cCtx.fillStyle = '#92400e';
         cCtx.fillRect(cx, c.y, c.w, c.h);
@@ -4918,8 +5247,8 @@ export default function App() {
         ctx.globalAlpha = 0.55;
         ctx.fillStyle = '#fef3c7';
         ctx.fillRect(cx, c.y, c.w, c.h);
+        ctx.globalAlpha = 1;
       }
-      ctx.restore();
     }
 
     // Pickups (Combat Knife, Ammo Box, Weapon Crate, Energy Tonic, Vitality Medkit)
@@ -4995,23 +5324,21 @@ export default function App() {
       }
     }
 
-    // Dodge Roll Afterimages
+    // Dodge Roll Afterimages (reuses single scratch SpriteAnimationState)
     for (const a of w.afterimages) {
       const ax = a.x - camX - (a.w - p.w) / 2;
       const ay = a.y - (a.h - p.h);
       ctx.save();
       ctx.globalAlpha = a.alpha * 0.55;
-      const st: SpriteAnimationState = {
-        currentAction: a.action,
-        currentFrame: a.frame,
-        timer: 0,
-      };
+      SCRATCH_AFTERIMAGE_ANIM.currentAction = a.action;
+      SCRATCH_AFTERIMAGE_ANIM.currentFrame = a.frame;
+      SCRATCH_AFTERIMAGE_ANIM.timer = 0;
       if (!a.facingRight) {
         ctx.translate(ax + a.w / 2, ay);
         ctx.scale(-1, 1);
-        sheruSpriteRef.current!.draw(ctx, st, -a.w / 2, 0, a.w, a.h, assets);
+        sheruSpriteRef.current!.draw(ctx, SCRATCH_AFTERIMAGE_ANIM, -a.w / 2, 0, a.w, a.h, assets);
       } else {
-        sheruSpriteRef.current!.draw(ctx, st, ax, ay, a.w, a.h, assets);
+        sheruSpriteRef.current!.draw(ctx, SCRATCH_AFTERIMAGE_ANIM, ax, ay, a.w, a.h, assets);
       }
       ctx.restore();
     }
@@ -5061,17 +5388,10 @@ export default function App() {
       }
 
       if (e.isBoss && e.aiState !== 'DEATH' && (e.kind === 'don_kaal' && e.phase2 ? true : Boolean(e.auraHex))) {
-        ctx.save();
         const auraColor = e.kind === 'don_kaal' ? '#ef4444' : (e.auraHex ?? '#f59e0b');
         const auraR = (e.kind === 'don_kaal' ? 68 : 56) + Math.sin(w.time * 10) * 7;
-        const grad = ctx.createRadialGradient(ex + e.w / 2, e.y + e.h * 0.5, 10, ex + e.w / 2, e.y + e.h * 0.5, auraR);
-        grad.addColorStop(0, `${auraColor}44`);
-        grad.addColorStop(1, `${auraColor}00`);
-        ctx.fillStyle = grad;
-        ctx.beginPath();
-        ctx.arc(ex + e.w / 2, e.y + e.h * 0.5, auraR, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.restore();
+        const auraStamp = getRadialGlowStamp(auraColor, null, 'rgba(0,0,0,0)', 0.5, 128);
+        drawRadialGlowStamp(ctx, auraStamp, ex + e.w / 2, e.y + e.h * 0.5, auraR, 0.3);
       }
 
       ctx.save();
@@ -5290,9 +5610,10 @@ export default function App() {
     }
 
     // Projectiles & Crisp Bullet Tracers (Clamped to NEVER extend backward behind gun nozzle spawnX/Y!)
-    for (const proj of w.projectiles) {
+    ctx.lineCap = 'round';
+    for (let i = 0; i < w.projectiles.length; i++) {
+      const proj = w.projectiles[i];
       const rx = proj.x - camX;
-      ctx.save();
       if (proj.kind === 'bullet' || proj.kind === 'gold_bullet') {
         const tailScale = proj.piercing ? 0.044 : 0.018;
         const rawBackX = proj.vx * tailScale;
@@ -5309,7 +5630,6 @@ export default function App() {
 
         ctx.strokeStyle = proj.color;
         ctx.lineWidth = proj.piercing ? 6 : 3.5;
-        ctx.lineCap = 'round';
         ctx.beginPath();
         ctx.moveTo(tx, ty);
         ctx.lineTo(rx, proj.y);
@@ -5331,25 +5651,30 @@ export default function App() {
       ctx.beginPath();
       ctx.arc(rx, proj.y, Math.max(0, proj.radius * 0.45), 0, Math.PI * 2);
       ctx.fill();
-      ctx.restore();
     }
+    ctx.lineCap = 'butt';
 
-    // Particles & Tumbling Brass Shell Casings
-    for (const pt of w.particles) {
-      ctx.save();
-      ctx.globalAlpha = pt.alpha;
-      ctx.fillStyle = pt.color;
+    // Particles & Tumbling Brass Shell Casings (Zero per-particle save/restore for squares)
+    for (let i = 0; i < w.particles.length; i++) {
+      const pt = w.particles[i];
       if (pt.isShell) {
+        ctx.save();
+        ctx.globalAlpha = pt.alpha;
         ctx.translate(pt.x - camX, pt.y);
         ctx.rotate(pt.rot ?? 0);
+        ctx.fillStyle = pt.color;
         ctx.fillRect(-3.5, -1.5, 7, 3);
         ctx.fillStyle = '#fef08a';
         ctx.fillRect(-2, -1.5, 3, 1.5);
+        ctx.restore();
       } else {
-        ctx.fillRect(pt.x - camX - pt.size / 2, pt.y - pt.size / 2, pt.size, pt.size);
+        ctx.globalAlpha = pt.alpha;
+        ctx.fillStyle = pt.color;
+        const half = pt.size * 0.5;
+        ctx.fillRect(pt.x - camX - half, pt.y - half, pt.size, pt.size);
       }
-      ctx.restore();
     }
+    ctx.globalAlpha = 1;
 
     // Expressive Floating Damage / Pickup Callouts
     for (const ft of w.floatingTexts) {
@@ -5368,7 +5693,23 @@ export default function App() {
 
     ctx.restore(); // end shake
 
-    drawForegroundAtmosphere(ctx, w.levelDef, w.camX, viewW, viewH, w.time);
+    drawForegroundAtmosphere(
+      ctx,
+      w.levelDef,
+      w.camX,
+      viewW,
+      viewH,
+      w.time,
+      qualityTierRef.current === 2 ? 16 : qualityTierRef.current === 1 ? 8 : 4,
+    );
+    // Smooth live-stage blackout fade-out right before entering Zone 8 hand-drawn Finale sunrise
+    if (w.cutsceneActive && w.cutsceneTimer >= 1.0 && w.cutsceneTimer < 1.35) {
+      const alpha = clamp((w.cutsceneTimer - 1.0) / 0.35, 0, 1);
+      ctx.save();
+      ctx.fillStyle = `rgba(3, 2, 5, ${alpha.toFixed(3)})`;
+      ctx.fillRect(0, 0, viewW, viewH);
+      ctx.restore();
+    }
 
     if (w.goPromptTimer > 0 && Math.floor(w.time * 6) % 2 === 0) {
       ctx.save();
@@ -5394,6 +5735,46 @@ export default function App() {
   useEffect(() => {
     let raf = 0;
     const loop = (time: number) => {
+      const pt = perfTrackerRef.current;
+      if (
+        pt.lastTs > 0 &&
+        !document.hidden &&
+        gameStateRef.current.status === 'PLAYING' &&
+        !isGameMenuOpenRef.current
+      ) {
+        const frameMs = time - pt.lastTs;
+        if (frameMs > 0 && frameMs < 120) {
+          pt.emaMs = pt.emaMs * 0.92 + frameMs * 0.08;
+          if (frameMs > 23) {
+            pt.badFrames++;
+            pt.goodFrames = 0;
+          } else if (frameMs < 18.5) {
+            pt.goodFrames++;
+            if (pt.badFrames > 0) pt.badFrames--;
+          }
+          if (
+            qualityTierRef.current > 0 &&
+            pt.badFrames >= 55 &&
+            pt.emaMs > 22 &&
+            time - pt.lastTierSwitchTs > 3500
+          ) {
+            qualityTierRef.current = (qualityTierRef.current - 1) as 0 | 1 | 2;
+            pt.badFrames = 0;
+            pt.lastTierSwitchTs = time;
+          } else if (
+            qualityTierRef.current < 2 &&
+            pt.goodFrames >= 200 &&
+            pt.emaMs < 17.2 &&
+            time - pt.lastTierSwitchTs > 7000
+          ) {
+            qualityTierRef.current = (qualityTierRef.current + 1) as 0 | 1 | 2;
+            pt.goodFrames = 0;
+            pt.lastTierSwitchTs = time;
+          }
+        }
+      }
+      pt.lastTs = time;
+
       if (inputRef.current) {
         const cancelPressed = inputRef.current.actions.cancel;
         const guardActive = performance.now() < adResumeGuardUntilRef.current;
@@ -5421,8 +5802,13 @@ export default function App() {
       }
 
       stepperRef.current?.(time, (dt) => updateRef.current(dt));
-      const ctx = canvasRef.current?.getContext('2d');
-      if (ctx) drawRef.current(ctx);
+      const canvas = canvasRef.current;
+      if (canvas) {
+        if (!ctxRef.current || ctxRef.current.canvas !== canvas) {
+          ctxRef.current = canvas.getContext('2d', {alpha: false});
+        }
+        if (ctxRef.current) drawRef.current(ctxRef.current);
+      }
 
       raf = requestAnimationFrame(loop);
     };
@@ -5485,7 +5871,7 @@ export default function App() {
         <div className="flex flex-wrap items-center gap-x-1 gap-y-1 min-w-0">
           {/* HP Bar */}
           <div
-            className={`pointer-events-auto min-h-[30px] sm:min-h-[36px] flex items-center gap-1 bg-slate-950/80 backdrop-blur-sm rounded-lg px-1.5 sm:px-2 py-0.5 text-[10px] sm:text-xs whitespace-nowrap border ${
+            className={`pointer-events-auto min-h-[30px] sm:min-h-[36px] flex items-center gap-1 bg-slate-950/90 rounded-lg px-1.5 sm:px-2 py-0.5 text-[10px] sm:text-xs whitespace-nowrap border ${
               hud.maxHp > getConfig('maxHealth')
                 ? 'border-emerald-400/70'
                 : 'border-amber-500/40'
@@ -5511,7 +5897,7 @@ export default function App() {
               canvasRef.current?.focus({preventScroll: true});
             }}
             title="Cycle Firearm (Q/E)"
-            className={`pointer-events-auto min-h-[30px] sm:min-h-[36px] flex items-center gap-1 bg-slate-950/80 backdrop-blur-sm hover:bg-slate-800 active:scale-95 border rounded-lg px-1.5 sm:px-2 py-0.5 text-[10px] sm:text-xs whitespace-nowrap transition-colors focus-visible:ring-2 focus-visible:ring-amber-300 ${
+            className={`pointer-events-auto min-h-[30px] sm:min-h-[36px] flex items-center gap-1 bg-slate-950/90 hover:bg-slate-800 active:scale-95 border rounded-lg px-1.5 sm:px-2 py-0.5 text-[10px] sm:text-xs whitespace-nowrap transition-colors focus-visible:ring-2 focus-visible:ring-amber-300 ${
               isLowAmmo ? 'border-rose-500/80 animate-pulse' : 'border-sky-400/60'
             }`}>
             <FirearmIcon gunId={hud.gunId} size={18} />
@@ -5551,10 +5937,10 @@ export default function App() {
               canvasRef.current?.focus({preventScroll: true});
             }}
             title="Select Sword (F/Tab)"
-            className={`pointer-events-auto min-h-[30px] sm:min-h-[36px] flex items-center gap-1 rounded-lg px-1.5 sm:px-2 py-0.5 text-[10px] sm:text-xs whitespace-nowrap transition-colors active:scale-95 focus-visible:ring-2 focus-visible:ring-amber-300 border backdrop-blur-sm ${
+            className={`pointer-events-auto min-h-[30px] sm:min-h-[36px] flex items-center gap-1 rounded-lg px-1.5 sm:px-2 py-0.5 text-[10px] sm:text-xs whitespace-nowrap transition-colors active:scale-95 focus-visible:ring-2 focus-visible:ring-amber-300 border ${
               hud.activeMelee === 'sword'
-                ? 'bg-amber-950/80 border-amber-400 text-amber-200 shadow-[0_0_8px_rgba(245,158,11,0.3)]'
-                : 'bg-slate-950/80 border-slate-700 text-slate-400 hover:bg-slate-800'
+                ? 'bg-amber-950/90 border-amber-400 text-amber-200 shadow-[0_0_8px_rgba(245,158,11,0.3)]'
+                : 'bg-slate-950/90 border-slate-700 text-slate-400 hover:bg-slate-800'
             }`}>
             <SwordIcon size={15} />
             <span className="font-bold max-[480px]:hidden">
@@ -5564,7 +5950,7 @@ export default function App() {
 
           {/* Secondary Weapon Slot (Combat Knife: EMPTY or Equipped + Toggle + Drop) */}
           {!hud.hasKnife ? (
-            <div className="pointer-events-auto min-h-[30px] sm:min-h-[36px] flex items-center gap-1 border border-dashed border-slate-600/80 bg-slate-950/75 backdrop-blur-sm rounded-lg px-1.5 sm:px-2 py-0.5 text-[10px] sm:text-xs whitespace-nowrap text-slate-400">
+            <div className="pointer-events-auto min-h-[30px] sm:min-h-[36px] flex items-center gap-1 border border-dashed border-slate-600/80 bg-slate-950/88 rounded-lg px-1.5 sm:px-2 py-0.5 text-[10px] sm:text-xs whitespace-nowrap text-slate-400">
               <KnifeIcon size={14} />
               <span className="font-semibold max-[480px]:hidden">EMPTY</span>
             </div>
@@ -5578,10 +5964,10 @@ export default function App() {
                   canvasRef.current?.focus({preventScroll: true});
                 }}
                 title="Toggle Combat Knife (F/Tab)"
-                className={`min-h-[30px] sm:min-h-[36px] flex items-center gap-1 rounded-lg px-1.5 sm:px-2 py-0.5 text-[10px] sm:text-xs whitespace-nowrap transition-colors active:scale-95 focus-visible:ring-2 focus-visible:ring-rose-300 border backdrop-blur-sm ${
+                className={`min-h-[30px] sm:min-h-[36px] flex items-center gap-1 rounded-lg px-1.5 sm:px-2 py-0.5 text-[10px] sm:text-xs whitespace-nowrap transition-colors active:scale-95 focus-visible:ring-2 focus-visible:ring-rose-300 border ${
                   hud.activeMelee === 'knife'
-                    ? 'bg-rose-950/85 border-rose-400 text-rose-200 shadow-[0_0_10px_rgba(244,63,94,0.35)]'
-                    : 'bg-slate-950/80 border-slate-600 text-slate-200 hover:bg-slate-800'
+                    ? 'bg-rose-950/92 border-rose-400 text-rose-200 shadow-[0_0_10px_rgba(244,63,94,0.35)]'
+                    : 'bg-slate-950/90 border-slate-600 text-slate-200 hover:bg-slate-800'
                 }`}>
                 <KnifeIcon size={15} />
                 <span className="font-bold">KNIFE</span>
@@ -5594,14 +5980,14 @@ export default function App() {
                   canvasRef.current?.focus({preventScroll: true});
                 }}
                 title="Drop Knife (G)"
-                className="min-h-[30px] sm:min-h-[36px] min-w-[36px] flex items-center justify-center rounded-lg px-1.5 py-0.5 text-[10px] sm:text-xs font-black whitespace-nowrap bg-slate-950/80 hover:bg-rose-700/80 active:scale-95 text-rose-300 hover:text-white border border-rose-500/50 backdrop-blur-sm transition-colors focus-visible:ring-2 focus-visible:ring-rose-300">
+                className="min-h-[30px] sm:min-h-[36px] min-w-[36px] flex items-center justify-center rounded-lg px-1.5 py-0.5 text-[10px] sm:text-xs font-black whitespace-nowrap bg-slate-950/90 hover:bg-rose-700/90 active:scale-95 text-rose-300 hover:text-white border border-rose-500/50 transition-colors focus-visible:ring-2 focus-visible:ring-rose-300">
                 DROP
               </button>
             </div>
           )}
 
           {/* Score, Zone & Combo Pill */}
-          <div className="pointer-events-auto min-h-[30px] sm:min-h-[36px] flex items-center gap-1 bg-slate-950/80 backdrop-blur-sm border border-slate-700 rounded-lg px-1.5 sm:px-2 py-0.5 text-[10px] sm:text-xs whitespace-nowrap">
+          <div className="pointer-events-auto min-h-[30px] sm:min-h-[36px] flex items-center gap-1 bg-slate-950/90 border border-slate-700 rounded-lg px-1.5 sm:px-2 py-0.5 text-[10px] sm:text-xs whitespace-nowrap">
             <Trophy size={11} className="text-amber-400 shrink-0" />
             <span className="font-bold text-white">{gameState.score}</span>
             <span className="text-pink-400 font-bold">Z{gameState.level}/{totalLevels}</span>
@@ -5629,7 +6015,7 @@ export default function App() {
             }}
             title={isFullscreen ? 'Exit Full Screen' : 'Full Screen Landscape'}
             aria-label={isFullscreen ? 'Exit Full Screen' : 'Full Screen'}
-            className="min-h-[30px] sm:min-h-[36px] min-w-[32px] sm:min-w-[36px] flex items-center justify-center gap-1 px-2 py-0.5 rounded-lg bg-slate-950/80 hover:bg-slate-800 active:scale-95 disabled:opacity-50 disabled:cursor-not-allowed text-amber-300 border border-amber-400/50 backdrop-blur-sm text-[10px] sm:text-xs font-bold shadow transition-colors focus-visible:ring-2 focus-visible:ring-amber-300">
+            className="min-h-[30px] sm:min-h-[36px] min-w-[32px] sm:min-w-[36px] flex items-center justify-center gap-1 px-2 py-0.5 rounded-lg bg-slate-950/90 hover:bg-slate-800 active:scale-95 disabled:opacity-50 disabled:cursor-not-allowed text-amber-300 border border-amber-400/50 text-[10px] sm:text-xs font-bold shadow transition-colors focus-visible:ring-2 focus-visible:ring-amber-300">
             {isFullscreen ? <Minimize2 size={14} /> : <Maximize2 size={14} />}
           </button>
           <button
@@ -5876,7 +6262,7 @@ export default function App() {
                   canvasRef.current?.focus({preventScroll: true});
                 }}
                 title="Dodge Roll (Shift / C / L)"
-                className="pointer-events-auto group relative w-12 h-12 rounded-full border-2 border-emerald-400/70 bg-gradient-to-b from-emerald-800/80 to-slate-950/90 hover:border-emerald-200 active:scale-95 text-emerald-100 flex flex-col items-center justify-center shadow-lg backdrop-blur-sm transition-transform">
+                className="pointer-events-auto group relative w-12 h-12 rounded-full border-2 border-emerald-400/70 bg-gradient-to-b from-emerald-900/92 to-slate-950/95 hover:border-emerald-200 active:scale-95 text-emerald-100 flex flex-col items-center justify-center shadow-lg transition-transform">
                 <DodgeIcon size={18} />
                 <span className="text-[8px] font-black tracking-wider">DODGE</span>
               </button>
@@ -5890,10 +6276,10 @@ export default function App() {
                   canvasRef.current?.focus({preventScroll: true});
                 }}
                 title="Sabre / Katana Attack (Z / J)"
-                className={`pointer-events-auto relative w-13 h-13 rounded-full border-2 active:scale-95 flex flex-col items-center justify-center shadow-lg backdrop-blur-sm transition-transform ${
+                className={`pointer-events-auto relative w-13 h-13 rounded-full border-2 active:scale-95 flex flex-col items-center justify-center shadow-lg transition-transform ${
                   hud.activeMelee === 'sword'
-                    ? 'border-amber-300 bg-gradient-to-b from-amber-600/85 to-slate-950/95 text-amber-100 shadow-[0_0_14px_rgba(245,158,11,0.4)]'
-                    : 'border-amber-500/60 bg-gradient-to-b from-slate-800/85 to-slate-950/90 text-amber-200 hover:border-amber-300'
+                    ? 'border-amber-300 bg-gradient-to-b from-amber-700/92 to-slate-950/95 text-amber-100 shadow-[0_0_14px_rgba(245,158,11,0.4)]'
+                    : 'border-amber-500/60 bg-gradient-to-b from-slate-800/92 to-slate-950/95 text-amber-200 hover:border-amber-300'
                 }`}>
                 <SwordIcon size={21} />
                 <span className="text-[8px] font-black tracking-wider">
@@ -5930,12 +6316,12 @@ export default function App() {
                     ? 'Combat Knife Slash (F / Tab)'
                     : 'Combat Knife Disabled (Pick up Knife first)'
                 }
-                className={`pointer-events-auto relative w-13 h-13 rounded-full border-2 flex flex-col items-center justify-center backdrop-blur-sm transition-transform ${
+                className={`pointer-events-auto relative w-13 h-13 rounded-full border-2 flex flex-col items-center justify-center transition-transform ${
                   hud.hasKnife
                     ? hud.activeMelee === 'knife'
-                      ? 'active:scale-95 shadow-lg border-rose-200 bg-gradient-to-b from-rose-600/90 to-rose-950/95 text-white shadow-[0_0_16px_rgba(244,63,94,0.5)] cursor-pointer'
-                      : 'active:scale-95 shadow-lg border-rose-400/85 bg-gradient-to-b from-rose-800/80 to-slate-950/90 text-rose-100 hover:border-rose-200 cursor-pointer'
-                    : 'border-slate-700/60 bg-slate-900/75 text-slate-500 grayscale cursor-not-allowed shadow-none'
+                      ? 'active:scale-95 shadow-lg border-rose-200 bg-gradient-to-b from-rose-700/95 to-rose-950/95 text-white shadow-[0_0_16px_rgba(244,63,94,0.5)] cursor-pointer'
+                      : 'active:scale-95 shadow-lg border-rose-400/85 bg-gradient-to-b from-rose-900/90 to-slate-950/95 text-rose-100 hover:border-rose-200 cursor-pointer'
+                    : 'border-slate-700/60 bg-slate-900/88 text-slate-500 grayscale cursor-not-allowed shadow-none'
                 }`}>
                 <KnifeIcon size={22} />
                 <span className="text-[8px] font-black tracking-wider">KNIFE</span>
@@ -5961,10 +6347,10 @@ export default function App() {
                   uiControlsRef.current.gunHeld = false;
                 }}
                 title="Shoot Equipped Firearm (X / K)"
-                className={`pointer-events-auto relative w-14 h-14 rounded-full border-2 active:scale-95 flex flex-col items-center justify-center shadow-xl backdrop-blur-sm transition-transform ${
+                className={`pointer-events-auto relative w-14 h-14 rounded-full border-2 active:scale-95 flex flex-col items-center justify-center shadow-xl transition-transform ${
                   hud.ammo > 0
-                    ? 'border-sky-300 bg-gradient-to-b from-sky-600/90 via-sky-800/90 to-slate-950/95 text-white shadow-[0_0_16px_rgba(56,189,248,0.45)] hover:border-sky-100'
-                    : 'border-slate-600/75 bg-gradient-to-b from-slate-800/80 to-slate-950/90 text-slate-300 opacity-80'
+                    ? 'border-sky-300 bg-gradient-to-b from-sky-700/95 via-sky-800/95 to-slate-950/95 text-white shadow-[0_0_16px_rgba(56,189,248,0.45)] hover:border-sky-100'
+                    : 'border-slate-600/75 bg-gradient-to-b from-slate-800/90 to-slate-950/95 text-slate-300 opacity-80'
                 }`}>
                 <FirearmIcon gunId={hud.gunId} size={26} />
                 <span className="text-[8px] font-black tracking-wider">SHOOT</span>
@@ -5984,7 +6370,7 @@ export default function App() {
       {/* PEACEFUL WARM GOLDEN-HOUR START SCREEN WITH ANIMATED EMBLEM LOGO & STAGE SELECT */}
       {gameState.status === 'START' && storyStep === 0 && !autoStartPending && assetsReady && !isLayoutEditorOpen && (
         <MenuOverlay tone="neutral" zIndex={40}>
-          <div className="w-full max-w-md max-h-[calc(100dvh-24px)] overflow-y-auto flex flex-col items-center bg-gradient-to-b from-[#2c150c]/92 via-[#3c1b0e]/90 to-[#1e0c07]/94 border-2 border-amber-300/80 rounded-2xl p-5 [@media(max-height:450px)]:p-3 gap-2.5 [@media(max-height:450px)]:gap-1.5 shadow-[0_0_52px_rgba(251,146,60,0.34)] backdrop-blur-sm">
+          <div className="w-full max-w-md max-h-[calc(100dvh-24px)] overflow-y-auto flex flex-col items-center bg-gradient-to-b from-[#2c150c]/96 via-[#3c1b0e]/95 to-[#1e0c07]/96 border-2 border-amber-300/80 rounded-2xl p-5 [@media(max-height:450px)]:p-3 gap-2.5 [@media(max-height:450px)]:gap-1.5 shadow-[0_0_52px_rgba(251,146,60,0.34)]">
             <div className="[@media(max-height:450px)]:hidden">
               <SheruLogoEmblem />
             </div>
@@ -6147,7 +6533,7 @@ export default function App() {
               gameAudio.playConfirmSelect();
               finishStoryAndPlay();
             }}
-            className="px-3.5 py-2 rounded-full bg-slate-950/75 hover:bg-slate-900 text-amber-200 border border-amber-400/60 text-xs font-bold tracking-wider backdrop-blur-sm active:scale-95 shadow-lg">
+            className="px-3.5 py-2 rounded-full bg-slate-950/90 hover:bg-slate-900 text-amber-200 border border-amber-400/60 text-xs font-bold tracking-wider active:scale-95 shadow-lg">
             SKIP &gt;&gt;
           </button>
         </div>
@@ -6165,7 +6551,7 @@ export default function App() {
               gameAudio.playConfirmSelect();
               skipActiveMemory();
             }}
-            className="px-3.5 py-2 rounded-full bg-slate-950/80 hover:bg-slate-900 disabled:opacity-50 text-amber-200 border border-amber-400/60 text-xs font-bold tracking-wider backdrop-blur-sm active:scale-95 shadow-lg">
+            className="px-3.5 py-2 rounded-full bg-slate-950/90 hover:bg-slate-900 disabled:opacity-50 text-amber-200 border border-amber-400/60 text-xs font-bold tracking-wider active:scale-95 shadow-lg">
             SKIP &gt;&gt;
           </button>
         </div>
@@ -6477,8 +6863,13 @@ export default function App() {
         <MenuOverlay tone="danger" zIndex={40}>
           <div className="w-full max-w-md max-h-[calc(100dvh-16px)] overflow-y-auto flex flex-col items-center bg-slate-950 border-2 border-rose-500 rounded-2xl p-5 [@media(max-height:450px)]:p-3 gap-3 [@media(max-height:450px)]:gap-1.5 shadow-2xl">
             <h2 className="font-display text-3xl sm:text-4xl [@media(max-height:450px)]:text-2xl text-rose-400">
-              KNOCKED OUT
+              {gameOverBossInfo ? 'BOSS DEFEAT' : 'KNOCKED OUT'}
             </h2>
+            {gameOverBossInfo && (
+              <div className="px-3 py-1 rounded-full bg-rose-950/90 border border-amber-400/60 text-amber-300 text-xs font-extrabold tracking-wide text-center">
+                VS {gameOverBossInfo.name} · {gameOverBossInfo.title}
+              </div>
+            )}
             <p className="text-slate-200 text-sm sm:text-base text-center">
               Zone {gameState.level} · Score: <strong className="text-amber-300">{gameState.score}</strong>
             </p>
@@ -6502,12 +6893,14 @@ export default function App() {
                       },
                     );
                   }}
-                  className="col-span-full w-full min-h-[48px] bg-gradient-to-r from-emerald-500 to-teal-400 hover:from-emerald-400 hover:to-teal-300 disabled:opacity-50 disabled:cursor-not-allowed text-slate-950 px-4 py-2.5 rounded-xl font-black text-base flex items-center justify-center gap-2 active:scale-95 focus-visible:ring-4 focus-visible:ring-white">
+                  className="col-span-full w-full min-h-[48px] bg-gradient-to-r from-emerald-500 to-teal-400 hover:from-emerald-400 hover:to-teal-300 disabled:opacity-50 disabled:cursor-not-allowed text-slate-950 px-4 py-2.5 rounded-xl font-black text-sm sm:text-base flex items-center justify-center gap-2 active:scale-95 focus-visible:ring-4 focus-visible:ring-white">
                   <Sparkles size={18} />
                   <span>
                     {pendingMenuAction === 'Loading Second Wind Ad...'
                       ? 'OPENING AD...'
-                      : 'SECOND WIND (WATCH AD · 75% HP)'}
+                      : gameOverBossInfo
+                        ? 'WATCH AD · GAIN LIFE & RESUME BOSS FIGHT'
+                        : 'WATCH AD · GAIN FULL LIFE (100% HP & AMMO)'}
                   </span>
                 </button>
               )}

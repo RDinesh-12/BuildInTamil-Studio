@@ -1135,6 +1135,60 @@ class GameAudio {
       });
     }
   }
+
+  /** Soft cinematic film-cut blackout swoosh + warm transition chime. */
+  playBlackoutTransition() {
+    const b = this.begin();
+    if (!b) return;
+    const v = this.vary(0.03);
+    this.noiseBurst(b, b.now, { dur: 0.34, gain: 0.04, from: 900, to: 180 });
+    this.blip(b, b.now + 0.02, { type: 'sine', freq: 92 * v, dur: 0.26, gain: 0.07 });
+    this.blip(b, b.now + 0.10, { type: 'sine', freq: 392 * v, dur: 0.22, gain: 0.028 });
+  }
+
+  /** Procedural WebAudio ambience + emotional leitmotif cues matched to each cutscene mood. */
+  playCutsceneSceneCue(kind: 'calm' | 'fireworks' | 'storm' | 'action' | 'rescue') {
+    const b = this.begin();
+    if (!b) return;
+    const v = this.vary(0.03);
+    if (kind === 'calm') {
+      const notes = [293.66, 369.99, 440.0, 587.33];
+      notes.forEach((freq, i) => {
+        this.blip(b, b.now + i * 0.14, { type: 'sine', freq: freq * v, dur: 0.45, gain: 0.038 });
+      });
+      this.noiseBurst(b, b.now + 0.05, { dur: 0.55, gain: 0.018, from: 420, to: 1200 });
+      return;
+    }
+    if (kind === 'fireworks') {
+      this.noiseBurst(b, b.now + 0.04, { dur: 0.18, gain: 0.038, from: 2600, to: 680 });
+      this.noiseBurst(b, b.now + 0.32, { dur: 0.20, gain: 0.034, from: 3200, to: 850 });
+      [587.33, 739.99, 880.0, 1174.66].forEach((freq, i) => {
+        this.blip(b, b.now + 0.08 + i * 0.09, { type: 'sine', freq: freq * v, dur: 0.34, gain: 0.036 });
+      });
+      return;
+    }
+    if (kind === 'storm') {
+      this.noiseBurst(b, b.now, { dur: 0.85, gain: 0.065, from: 240, to: 65 });
+      [146.83, 174.61, 220.0].forEach((freq, i) => {
+        this.blip(b, b.now + i * 0.11, { type: 'triangle', freq: freq * v, dur: 0.55, gain: 0.045 });
+      });
+      this.noiseBurst(b, b.now + 0.35, { dur: 0.45, gain: 0.025, from: 1800, to: 900 });
+      return;
+    }
+    if (kind === 'action') {
+      this.blip(b, b.now, { type: 'triangle', freq: 110 * v, dur: 0.30, gain: 0.075 });
+      this.noiseBurst(b, b.now + 0.05, { dur: 0.24, gain: 0.045, from: 1800, to: 5200 });
+      [587.33, 880.0, 1174.66].forEach((freq, i) => {
+        this.blip(b, b.now + 0.09 + i * 0.06, { type: 'sine', freq: freq * v, dur: 0.38, gain: 0.04 });
+      });
+      return;
+    }
+    // 'rescue' — radiant sunrise liberation chord
+    [261.63, 329.63, 392.0, 493.88, 587.33, 783.99].forEach((freq, i) => {
+      this.blip(b, b.now + i * 0.085, { type: 'sine', freq: freq * v, dur: 0.55, gain: 0.042 });
+    });
+    this.noiseBurst(b, b.now + 0.22, { dur: 0.65, gain: 0.026, from: 2200, to: 5200 });
+  }
 }
 
 /** Shared singleton — import and use anywhere. */

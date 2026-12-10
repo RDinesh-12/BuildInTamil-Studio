@@ -1,4 +1,5 @@
 import {EnemyKind, HazardDef, LevelDef, PlatformDef} from './levels';
+import {getCachedLinearGradient} from './utils/RenderCache';
 
 export function drawGroundShadow(
   ctx: CanvasRenderingContext2D,
@@ -7,7 +8,6 @@ export function drawGroundShadow(
   width: number,
   alpha = 0.42,
 ) {
-  ctx.save();
   ctx.fillStyle = `rgba(3, 2, 10, ${alpha})`;
   ctx.beginPath();
   ctx.ellipse(
@@ -20,7 +20,6 @@ export function drawGroundShadow(
     Math.PI * 2,
   );
   ctx.fill();
-  ctx.restore();
 }
 
 export function drawArenaBarrier(
@@ -35,16 +34,23 @@ export function drawArenaBarrier(
   const pulse = 0.45 + Math.sin(time * 7) * 0.25;
   const gradWidth = 28;
   const gradX = side === 'left' ? screenX : screenX - gradWidth;
-  const grad = ctx.createLinearGradient(
-    side === 'left' ? screenX : screenX,
+  ctx.translate(gradX, 0);
+  ctx.globalAlpha = pulse;
+  ctx.fillStyle = getCachedLinearGradient(
+    ctx,
+    `barrier_${side}_${gradWidth}`,
+    side === 'left' ? 0 : gradWidth,
     0,
-    side === 'left' ? screenX + gradWidth : screenX - gradWidth,
+    side === 'left' ? gradWidth : 0,
     0,
+    [
+      [0, 'rgba(239, 68, 68, 0.45)'],
+      [1, 'rgba(239, 68, 68, 0)'],
+    ],
   );
-  grad.addColorStop(0, `rgba(239, 68, 68, ${pulse * 0.45})`);
-  grad.addColorStop(1, 'rgba(239, 68, 68, 0)');
-  ctx.fillStyle = grad;
-  ctx.fillRect(gradX, 0, gradWidth, canvasHeight);
+  ctx.fillRect(0, 0, gradWidth, canvasHeight);
+  ctx.globalAlpha = 1;
+  ctx.translate(-gradX, 0);
 
   ctx.strokeStyle = Math.floor(time * 12) % 2 === 0 ? '#ef4444' : accentHex;
   ctx.lineWidth = 3;
@@ -76,27 +82,23 @@ export function drawRiotEnforcerShieldVfx(
   telegraph: boolean,
   time: number,
 ) {
-  ctx.save();
+  if (!shieldIntact) return;
   const frontX = facingRight ? ex + ew + 4 : ex - 4;
   const dir = facingRight ? 1 : -1;
+  const pulse = 0.55 + Math.sin(time * 9) * 0.25;
+  ctx.strokeStyle = telegraph
+    ? `rgba(250, 204, 21, ${Math.min(1, pulse + 0.3)})`
+    : `rgba(249, 115, 22, ${pulse})`;
+  ctx.lineWidth = telegraph ? 3.5 : 2.5;
+  ctx.beginPath();
+  ctx.moveTo(frontX + dir * 2, ey + 14);
+  ctx.lineTo(frontX + dir * 2, ey + eh - 4);
+  ctx.stroke();
 
-  if (shieldIntact) {
-    const pulse = 0.55 + Math.sin(time * 9) * 0.25;
-    ctx.strokeStyle = telegraph
-      ? `rgba(250, 204, 21, ${Math.min(1, pulse + 0.3)})`
-      : `rgba(249, 115, 22, ${pulse})`;
-    ctx.lineWidth = telegraph ? 3.5 : 2.5;
-    ctx.beginPath();
-    ctx.moveTo(frontX + dir * 2, ey + 14);
-    ctx.lineTo(frontX + dir * 2, ey + eh - 4);
-    ctx.stroke();
-
-    // Subtle energy viewport scan shimmer
-    const scanY = ey + 20 + ((time * 42) % Math.max(20, eh - 34));
-    ctx.fillStyle = 'rgba(56, 189, 248, 0.45)';
-    ctx.fillRect(frontX - dir * 2 - 3, scanY, 6, 4);
-  }
-  ctx.restore();
+  // Subtle energy viewport scan shimmer
+  const scanY = ey + 20 + ((time * 42) % Math.max(20, eh - 34));
+  ctx.fillStyle = 'rgba(56, 189, 248, 0.45)';
+  ctx.fillRect(frontX - dir * 2 - 3, scanY, 6, 4);
 }
 
 export function drawDonKaalGuardBarrier(
@@ -108,39 +110,49 @@ export function drawDonKaalGuardBarrier(
   facingRight: boolean,
   time: number,
 ) {
-  ctx.save();
   const bx = facingRight ? ex + ew + 6 : ex - 6;
   const dir = facingRight ? 1 : -1;
   const pulse = 0.65 + Math.sin(time * 16) * 0.25;
 
-  // Angled kinetic crimson-gold trident energy wall (replaces flat grey box!)
-  const grad = ctx.createLinearGradient(bx - dir * 18, ey, bx + dir * 10, ey + eh);
-  grad.addColorStop(0, `rgba(239, 68, 68, ${pulse * 0.45})`);
-  grad.addColorStop(0.5, `rgba(249, 115, 22, ${pulse * 0.72})`);
-  grad.addColorStop(1, `rgba(250, 204, 21, ${pulse * 0.4})`);
-
-  ctx.fillStyle = grad;
+  // Angled kinetic crimson-gold trident energy wall (cached gradient scaled by pulse opacity)
+  ctx.save();
+  ctx.translate(bx, ey);
+  ctx.globalAlpha = pulse;
+  ctx.fillStyle = getCachedLinearGradient(
+    ctx,
+    `dk_barrier_${dir}_${Math.round(eh)}`,
+    -dir * 18,
+    0,
+    dir * 10,
+    eh,
+    [
+      [0, 'rgba(239, 68, 68, 0.45)'],
+      [0.5, 'rgba(249, 115, 22, 0.72)'],
+      [1, 'rgba(250, 204, 21, 0.4)'],
+    ],
+  );
   ctx.beginPath();
-  ctx.moveTo(bx - dir * 10, ey + 10);
-  ctx.lineTo(bx + dir * 8, ey + 18);
-  ctx.lineTo(bx + dir * 12, ey + eh * 0.5);
-  ctx.lineTo(bx + dir * 8, ey + eh - 12);
-  ctx.lineTo(bx - dir * 10, ey + eh - 4);
+  ctx.moveTo(-dir * 10, 10);
+  ctx.lineTo(dir * 8, 18);
+  ctx.lineTo(dir * 12, eh * 0.5);
+  ctx.lineTo(dir * 8, eh - 12);
+  ctx.lineTo(-dir * 10, eh - 4);
   ctx.closePath();
   ctx.fill();
+  ctx.globalAlpha = 1;
 
   ctx.strokeStyle = '#fde047';
   ctx.lineWidth = 2.5;
   ctx.beginPath();
-  ctx.moveTo(bx + dir * 6, ey + 16);
-  ctx.lineTo(bx + dir * 11, ey + eh * 0.5);
-  ctx.lineTo(bx + dir * 6, ey + eh - 12);
+  ctx.moveTo(dir * 6, 16);
+  ctx.lineTo(dir * 11, eh * 0.5);
+  ctx.lineTo(dir * 6, eh - 12);
   ctx.stroke();
 
   // Floating trident rune diamond
   ctx.fillStyle = '#ffffff';
-  const midY = ey + eh * 0.48 + Math.sin(time * 12) * 3;
-  ctx.fillRect(bx + dir * 2 - 2, midY - 2, 4, 4);
+  const midY = eh * 0.48 + Math.sin(time * 12) * 3;
+  ctx.fillRect(dir * 2 - 2, midY - 2, 4, 4);
   ctx.restore();
 }
 
@@ -552,23 +564,22 @@ export function drawVitalityMedkit(
   h: number,
   time: number,
 ) {
-  ctx.save();
-  ctx.translate(x + w / 2, y + h / 2);
+  const cx = x + w * 0.5;
+  const cy = y + h * 0.5;
   const rim = 0.75 + Math.sin(time * 6) * 0.25;
   ctx.fillStyle = '#0f172a';
-  ctx.fillRect(-w / 2, -h / 2, w, h);
+  ctx.fillRect(x, y, w, h);
   ctx.fillStyle = '#10b981';
-  ctx.fillRect(-w / 2 + 3, -h / 2 + 3, w - 6, h - 6);
+  ctx.fillRect(x + 3, y + 3, w - 6, h - 6);
   ctx.fillStyle = '#cbd5e1';
-  ctx.fillRect(-w / 2, -h / 2 + 2, 5, h - 4);
-  ctx.fillRect(w / 2 - 5, -h / 2 + 2, 5, h - 4);
+  ctx.fillRect(x, y + 2, 5, h - 4);
+  ctx.fillRect(x + w - 5, y + 2, 5, h - 4);
   ctx.fillStyle = '#ffffff';
-  ctx.fillRect(-3, -9, 6, 18);
-  ctx.fillRect(-9, -3, 18, 6);
+  ctx.fillRect(cx - 3, cy - 9, 6, 18);
+  ctx.fillRect(cx - 9, cy - 3, 18, 6);
   ctx.strokeStyle = `rgba(251, 191, 36, ${rim})`;
   ctx.lineWidth = 2;
-  ctx.strokeRect(-w / 2, -h / 2, w, h);
-  ctx.restore();
+  ctx.strokeRect(x, y, w, h);
 }
 
 export function drawCombatKnifePickup(
@@ -1202,10 +1213,10 @@ export function drawDetailedFirearm(
   _time = 0,
 ) {
   const sprite = getBakedPickupGunSprite(weaponId);
-  ctx.save();
+  const prevSmooth = ctx.imageSmoothingEnabled;
   ctx.imageSmoothingEnabled = false;
   ctx.drawImage(sprite, -14 * 1.5, -10 * 1.5, 46 * 1.5, 22 * 1.5);
-  ctx.restore();
+  ctx.imageSmoothingEnabled = prevSmooth;
 }
 
 /**
